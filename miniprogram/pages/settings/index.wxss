@@ -9,7 +9,7 @@ button.text-action { margin: 0; width: auto; padding: 12rpx 0; text-align: left;
 button.menu-row { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 0; padding: 26rpx 24rpx; background: transparent; text-align: left; border-radius: 0; border-bottom: 1rpx solid var(--color-border); color: var(--color-text); font-size: 28rpx; font-weight: normal; line-height: 1.6; }
 button.menu-row > text { color: var(--color-muted); margin-left: 20rpx; }
 .menu-sub { font-size: 22rpx; color: var(--color-muted); font-weight: normal; }
-.section-body { padding: 8rpx 24rpx 28rpx; border-bottom: 1rpx solid var(--color-border); }
+.section-body { margin: 16rpx; padding: 8rpx 20rpx 24rpx; background: #f2ecdf; border: 1rpx solid #ded3c1; border-radius: 12rpx; }
 .section-intro { margin: 16rpx 0; font-size: 26rpx; }
 .storage-numbers, .storage-top { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
 .storage-numbers { margin-top: 20rpx; font-size: 36rpx; }
