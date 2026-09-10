@@ -25,7 +25,36 @@ function validateExpense(expense, count) {
   if (!expense || typeof expense.id !== 'string' || typeof expense.note !== 'string' || !expense.note.trim() || expense.note.length > 40 || !Number.isSafeInteger(expense.cents) || expense.cents < 1 || expense.cents > 100000000) throw new Error('支出数据无效');
   const validIndex = (index) => Number.isInteger(index) && index >= 0 && index < count;
   if (!validIndex(expense.payer) || !Array.isArray(expense.participants) || !expense.participants.length || expense.participants.some((index) => !validIndex(index)) || new Set(expense.participants).size !== expense.participants.length) throw new Error('请选择垫付人和分摊成员');
+  if (expense.paidAt !== undefined && (!Number.isSafeInteger(expense.paidAt) || !Number.isFinite(new Date(expense.paidAt).getTime()))) throw new Error('付款时间无效');
   return expense;
+}
+
+function paymentFields(time = Date.now()) {
+  const value = new Date(time);
+  const pad = (part) => String(part).padStart(2, '0');
+  return { paymentDate: `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`, paymentTime: `${pad(value.getHours())}:${pad(value.getMinutes())}` };
+}
+
+function parsePaymentTime(date, time) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) throw new Error('请选择完整的付款日期和时间');
+  const [year, month, day] = date.split('-').map(Number);
+  const [hour, minute] = time.split(':').map(Number);
+  const value = new Date(year, month - 1, day, hour, minute);
+  if (year < 1900 || year > 2100 || value.getFullYear() !== year || value.getMonth() !== month - 1 || value.getDate() !== day || value.getHours() !== hour || value.getMinutes() !== minute) throw new Error('付款时间无效');
+  return value.getTime();
+}
+
+function sortExpenses(expenses, mode) {
+  return expenses.map((expense, index) => ({ expense, index })).sort((a, b) => {
+    if (mode === 'timeline') {
+      const left = a.expense.paidAt;
+      const right = b.expense.paidAt;
+      if (left === undefined && right !== undefined) return 1;
+      if (right === undefined && left !== undefined) return -1;
+      if (left !== undefined && right !== undefined && left !== right) return right - left;
+    }
+    return b.index - a.index;
+  }).map((item) => item.expense);
 }
 
 function restoreLedger(value) {
@@ -70,4 +99,4 @@ function summarize(ledger) {
   return { total, members, transfers };
 }
 
-module.exports = { STORAGE_KEY, amountToCents, money, createLedger, validateExpense, restoreLedger, summarize };
+module.exports = { STORAGE_KEY, amountToCents, money, createLedger, validateExpense, restoreLedger, summarize, paymentFields, parsePaymentTime, sortExpenses };

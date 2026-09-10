@@ -1,7 +1,7 @@
 const { parseOptions, decide } = require('../../../utils/random-choice');
 
 Page({
-  data: { text: '', mode: 'pick', count: '1', results: [], error: '' },
+  data: { text: '', optionsPlaceholder: '每行一个选项，例如：\n面条\n米饭\n饺子', mode: 'pick', count: '1', results: [], error: '' },
   onInput(event) { this.setData({ [event.currentTarget.dataset.field]: event.detail.value, results: [], error: '' }); },
   onMode(event) { this.setData({ mode: event.currentTarget.dataset.mode, count: event.currentTarget.dataset.mode === 'group' ? '2' : '1', results: [], error: '' }); },
   onExample() { this.setData({ text: '面条\n米饭\n饺子\n火锅', results: [], error: '' }); },

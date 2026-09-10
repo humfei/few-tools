@@ -1,6 +1,6 @@
 {
   "name": "few-tools",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "几样工具：工具合集类微信小程序",
   "scripts": {

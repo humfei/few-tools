@@ -29,9 +29,19 @@ button.active { border-bottom: 4rpx solid var(--color-primary); color: var(--col
 .transfer > text { flex-shrink: 0; font-weight: 600; }
 .transfer-names { overflow-wrap: anywhere; }
 .arrow { color: var(--color-primary); margin: 0 12rpx; }
-.payer { display: flex; justify-content: space-between; }
-.payer > text { color: var(--color-muted); }
-.person { display: flex; align-items: center; padding: 12rpx 0; overflow-wrap: anywhere; }
+.people-options { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.person { display: flex; align-items: center; max-width: 100%; padding: 10rpx 14rpx 10rpx 8rpx; border: 1rpx solid #dfd9ce; border-radius: 10rpx; background: #faf7f0; font-size: 25rpx; overflow-wrap: anywhere; }
+.person radio, .person checkbox { flex-shrink: 0; transform: scale(0.8); }
+.person-selected { border-color: #b79071; background: #f4e9dc; }
+.payment-fields { display: flex; gap: 16rpx; }
+.payment-fields picker { flex: 1; min-width: 0; }
+.payment-fields .field { display: flex; align-items: center; justify-content: space-between; font-size: 25rpx; }
+.payment-fields text { color: #827e74; }
+.sort-options { display: flex; flex-wrap: wrap; gap: 24rpx; font-size: 25rpx; }
+.sort-options label { display: flex; align-items: center; }
+.sort-options radio { transform: scale(0.8); }
+.sort-hint { margin: 10rpx 0 22rpx; font-size: 22rpx; color: #827e74; }
+.payment-label { margin-top: 12rpx; font-size: 22rpx; color: #827e74; }
 .actions { display: flex; gap: 20rpx; margin-top: 28rpx; }
 .actions > button { flex: 1; width: 0; }
 .footnote { margin-top: 32rpx; font-size: 22rpx; color: var(--color-muted); line-height: 1.8; }

@@ -8,7 +8,7 @@ function mockContext() {
 }
 
 test('五个水印位置均在画布内，透明度和文字正确', () => {
-  for (const position of POSITIONS) {
+  for (const position of POSITIONS.filter((position) => position !== 'tile')) {
     const context = mockContext();
     const result = drawWatermark(context, 1000, 600, { ...settings, position });
     assert.ok(result.x > 0 && result.x < 1000);
@@ -18,6 +18,19 @@ test('五个水印位置均在画布内，透明度和文字正确', () => {
     assert.equal(context.restored, true);
     if (position === 'center') assert.deepEqual([result.x, result.y], [500, 300]);
   }
+});
+
+test('全屏水印重复绘制到多个行列，旋转并恢复画布状态', () => {
+  const points = [];
+  const angles = [];
+  const context = { ...mockContext(), translate(x, y) { points.push([x, y]); }, rotate(angle) { angles.push(angle); } };
+  const result = drawWatermark(context, 1000, 600, { ...settings, position: 'tile' });
+  assert.ok(result.count > 10);
+  assert.equal(points.length, result.count);
+  assert.ok(new Set(points.map((point) => point[1])).size > 3);
+  assert.ok(points.some(([x]) => x > 700));
+  assert.ok(angles.every((angle) => angle === -Math.PI / 6));
+  assert.equal(context.restored, true);
 });
 
 test('长水印自动缩小，空白换行和过小图片被拒绝', () => {

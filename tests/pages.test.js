@@ -192,6 +192,37 @@ test('选图取消保留原图，超限图片被拦截', async () => {
   assert.ok(page.data.error.includes('20 MB'));
   assert.equal(page.data.busy, false);
 });
+
+test('证件照按裁切选区导出，预览和保存复用同一文件，参数变化清除旧结果', async () => {
+  let drawn;
+  let exported;
+  let previewed;
+  let saved;
+  const page = loadPage('pages/tools/image-compressor/index.js', {
+    canvasToTempFilePath(options) { exported = options; options.success({ tempFilePath: 'crop.jpg' }); },
+    getFileSystemManager: () => ({ getFileInfo: (options) => options.success({ size: 1234 }) }),
+    previewImage(options) { previewed = options.urls[0]; },
+    saveImageToPhotosAlbum(options) { saved = options.filePath; options.success({}); },
+    showToast() {},
+  });
+  page.onLoad();
+  page.originalBytes = 10000;
+  page.setData({ source: 'original.jpg', sourceWidth: 1200, sourceHeight: 900 });
+  page.canvasNode = async () => ({ createImage: () => ({ width: 1200, height: 900, set src(value) { this.onload(); } }), getContext: () => ({ fillRect() {}, drawImage(...args) { drawn = args; } }) });
+  page.onMode({ currentTarget: { dataset: { mode: 'crop' } } });
+  page.onCrop({ currentTarget: { dataset: { field: 'cropIndex' } }, detail: { value: '5' } });
+  await page.onCompress();
+  assert.equal(drawn.length, 9);
+  assert.deepEqual([exported.destWidth, exported.destHeight], [295, 413]);
+  assert.equal(exported.quality, 0.95);
+  assert.equal(page.data.resultSize, '1.2 KB');
+  page.onPreview();
+  await page.onSave();
+  assert.equal(saved, previewed);
+  assert.equal(saved, 'crop.jpg');
+  page.onCrop({ currentTarget: { dataset: { field: 'cropX' } }, detail: { value: 10 } });
+  assert.equal(page.data.result, '');
+});
 test('AA账本写入失败保留表单，恢复和修改删除重算正确', () => {
   let stored = '';
   let fail = false;
@@ -207,6 +238,7 @@ test('AA账本写入失败保留表单，恢复和修改删除重算正确', () 
   page.onCreate();
   page.onAdd({ currentTarget: { dataset: {} } });
   page.setData({ note: '午餐', amount: '90' });
+  page.onPayer({ detail: { value: '0' } });
   fail = true;
   page.onSave();
   assert.equal(page.data.editing, true);
@@ -269,6 +301,36 @@ test('卡片选择事件能打开注册工具，失败时给出提示', () => {
   assert.equal(messages[0].title, '打开失败，请重试');
   page.onToolSelect({ detail: { id: 'not-registered' } });
   assert.equal(navigations.length, 1);
+});
+
+test('AA新增支出默认不选垫付人，时间默认现在，编辑保留时间且排序不影响结算', () => {
+  const page = loadPage('pages/tools/aa-ledger/index.js', { getStorageSync: () => '', setStorageSync() {} });
+  page.setData({ titleInput: '测试', namesInput: '甲，乙' });
+  page.onCreate();
+  page.onAdd({ currentTarget: { dataset: {} } });
+  assert.equal(page.data.payer, -1);
+  assert.match(page.data.paymentDate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(page.data.paymentTime, /^\d{2}:\d{2}$/);
+  page.setData({ note: '晚餐', amount: '20' });
+  page.onSave();
+  assert.equal(page.ledger.expenses.length, 0);
+  assert.equal(page.data.error, '请选择垫付人');
+  page.onPayer({ detail: { value: '1' } });
+  page.setData({ paymentDate: '2024-02-29', paymentTime: '18:30' });
+  page.onSave();
+  const id = page.ledger.expenses[0].id;
+  const paidAt = page.ledger.expenses[0].paidAt;
+  page.onAdd({ currentTarget: { dataset: { id } } });
+  assert.equal(page.data.paymentTime, '18:30');
+  assert.equal(page.data.payer, 1);
+  page.setData({ note: '晚饭' });
+  page.onSave();
+  assert.equal(page.ledger.expenses[0].paidAt, paidAt);
+  const totals = JSON.stringify(page.data.rows);
+  page.onSort({ detail: { value: 'timeline' } });
+  assert.equal(JSON.stringify(page.data.rows), totals);
+  page.onAdd({ currentTarget: { dataset: {} } });
+  assert.equal(page.data.payer, -1);
 });
 
 test('搜索无结果后可清空并恢复工具列表', () => {

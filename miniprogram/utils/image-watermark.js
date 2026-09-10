@@ -1,4 +1,4 @@
-const POSITIONS = ['bottom-right', 'bottom-left', 'top-right', 'top-left', 'center'];
+const POSITIONS = ['bottom-right', 'bottom-left', 'top-right', 'top-left', 'center', 'tile'];
 
 function validateWatermark(options) {
   const text = typeof options.text === 'string' ? options.text.trim() : '';
@@ -12,7 +12,7 @@ function drawWatermark(context, width, height, options) {
   const settings = validateWatermark(options);
   if (Math.min(width, height) < 32) throw new Error('图片太小，添加水印至少需要 32 × 32 像素');
   const margin = Math.max(4, Math.round(Math.min(width, height) * 0.035));
-  const available = width - margin * 2;
+  const available = settings.position === 'tile' ? Math.min(width, height) * 0.65 : width - margin * 2;
   let fontSize = Math.max(4, Math.round(Math.min(width, height) * settings.scale / 100));
   context.save();
   try {
@@ -35,6 +35,25 @@ function drawWatermark(context, width, height, options) {
     context.lineJoin = 'round';
     context.strokeStyle = settings.color === 'white' ? '#222222' : '#ffffff';
     context.fillStyle = settings.color === 'white' ? '#ffffff' : '#222222';
+    if (settings.position === 'tile') {
+      const textWidth = Math.min(available, context.measureText(settings.text).width);
+      const gapX = Math.max(textWidth + fontSize * 2, Math.min(width, height) * 0.3);
+      const gapY = Math.max(fontSize * 4, Math.min(width, height) * 0.18);
+      context.textAlign = 'center';
+      let count = 0;
+      for (let row = 0, cy = gapY / 2; cy < height + gapY; row += 1, cy += gapY) {
+        for (let cx = row % 2 ? 0 : gapX / 2; cx < width + gapX / 2; cx += gapX) {
+          context.save();
+          context.translate(cx, cy);
+          context.rotate(-Math.PI / 6);
+          context.strokeText(settings.text, 0, 0, available);
+          context.fillText(settings.text, 0, 0, available);
+          context.restore();
+          count += 1;
+        }
+      }
+      return { fontSize, count, text: settings.text };
+    }
     context.strokeText(settings.text, x, y, available);
     context.fillText(settings.text, x, y, available);
     return { fontSize, x, y, text: settings.text };

@@ -1,5 +1,6 @@
 const { fitImage, formatBytes } = require('../../../utils/image-compressor');
 const { POSITIONS, validateWatermark, drawWatermark } = require('../../../utils/image-watermark');
+const { CROP_PRESETS, cropPlan, cropPreview } = require('../../../utils/image-crop');
 
 function call(name, options) {
   return new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
@@ -8,11 +9,12 @@ function call(name, options) {
 Page({
   data: { source: '', sourceSize: '', sourceWidth: 0, sourceHeight: 0, quality: 75, sizes: ['最长边 800 像素', '最长边 1280 像素', '最长边 1920 像素', '最长边 2560 像素'], sizeIndex: 2, result: '', resultSize: '', resultWidth: 0, resultHeight: 0, comparison: '', busy: false, error: '', needPermission: false },
   onLoad() {
-    this.setData({ mode: 'compress', resultFormat: '', watermarkText: '', watermarkPosition: 0, watermarkPositions: ['右下角', '左下角', '右上角', '左上角', '居中'], watermarkScale: 4, watermarkOpacity: 60, watermarkColor: 'white' });
+    this.setData({ mode: 'compress', resultFormat: '', watermarkText: '', watermarkPosition: 0, watermarkPositions: ['右下角', '左下角', '右上角', '左上角', '居中', '全屏平铺'], watermarkScale: 4, watermarkOpacity: 60, watermarkColor: 'white', cropPresets: CROP_PRESETS, cropIndex: 0, cropZoom: 100, cropX: 50, cropY: 50, cropView: null });
   },
   onMode(event) {
     if (this.data.busy) return;
     this.update({ mode: event.currentTarget.dataset.mode, result: '', comparison: '', error: '', needPermission: false });
+    if (this.data.mode === 'crop') this.refreshCrop();
   },
   onUnload() { this.closed = true; },
   update(data) { if (!this.closed) this.setData(data); },
@@ -30,6 +32,8 @@ Page({
       if (this.closed) return;
       this.originalBytes = file.size;
       this.update({ source: file.tempFilePath, sourceSize: formatBytes(file.size), sourceWidth: info.width, sourceHeight: info.height, result: '', comparison: '' });
+      this.update({ cropZoom: 100, cropX: 50, cropY: 50 });
+      if (this.data.mode === 'crop') this.refreshCrop();
     } catch (error) {
       if (!/cancel/i.test(error.errMsg || '')) this.update({ error: error.message || '读取失败，请检查相册权限或换张图片' });
     } finally { this.update({ busy: false }); }
@@ -42,6 +46,20 @@ Page({
     if (!['watermarkText', 'watermarkPosition', 'watermarkScale', 'watermarkOpacity', 'watermarkColor'].includes(field)) return;
     const value = ['watermarkPosition', 'watermarkScale', 'watermarkOpacity'].includes(field) ? Number(event.detail.value) : event.detail.value;
     this.update({ [field]: value, result: '', comparison: '', error: '' });
+  },
+  onCrop(event) {
+    if (this.data.busy) return;
+    const field = event.currentTarget.dataset.field;
+    if (!['cropIndex', 'cropZoom', 'cropX', 'cropY'].includes(field)) return;
+    this.update({ [field]: Number(event.detail.value), result: '', comparison: '', error: '' });
+    this.refreshCrop();
+  },
+  refreshCrop() {
+    if (!this.data.source) return;
+    try {
+      const plan = cropPlan(this.data.sourceWidth, this.data.sourceHeight, CROP_PRESETS[this.data.cropIndex], this.data.cropZoom / 100, this.data.cropX, this.data.cropY);
+      this.update({ cropView: cropPreview(this.data.sourceWidth, this.data.sourceHeight, plan), cropOutput: `${plan.width} × ${plan.height}`, cropUpscaled: plan.upscaled });
+    } catch (error) { this.update({ cropView: null, error: error.message }); }
   },
   canvasNode() {
     return new Promise((resolve, reject) => {
@@ -65,7 +83,8 @@ Page({
       });
       if (this.closed) return;
       if (watermark && (Math.max(image.width, image.height) > 4096 || image.width * image.height > 16000000)) throw new Error('原尺寸水印支持最长边 4096 像素、1600 万像素以内的图片，请选择较小的图片');
-      const size = watermark ? { width: image.width, height: image.height } : fitImage(image.width, image.height, [800, 1280, 1920, 2560][this.data.sizeIndex]);
+      const crop = this.data.mode === 'crop' ? cropPlan(image.width, image.height, CROP_PRESETS[this.data.cropIndex], this.data.cropZoom / 100, this.data.cropX, this.data.cropY) : null;
+      const size = crop || (watermark ? { width: image.width, height: image.height } : fitImage(image.width, image.height, [800, 1280, 1920, 2560][this.data.sizeIndex]));
       canvas.width = size.width;
       canvas.height = size.height;
       const context = canvas.getContext('2d');
@@ -73,12 +92,14 @@ Page({
         context.fillStyle = '#ffffff';
         context.fillRect(0, 0, size.width, size.height);
       }
-      context.drawImage(image, 0, 0, size.width, size.height);
+      if (crop) context.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, size.width, size.height);
+      else context.drawImage(image, 0, 0, size.width, size.height);
       if (watermark) drawWatermark(context, size.width, size.height, watermark);
-      const output = await call('canvasToTempFilePath', { canvas, width: size.width, height: size.height, destWidth: size.width, destHeight: size.height, fileType: watermark ? 'png' : 'jpg', quality: watermark ? 1 : this.data.quality / 100 });
+      const output = await call('canvasToTempFilePath', { canvas, width: size.width, height: size.height, destWidth: size.width, destHeight: size.height, fileType: watermark ? 'png' : 'jpg', quality: watermark ? 1 : crop ? 0.95 : this.data.quality / 100 });
       const file = await new Promise((resolve, reject) => wx.getFileSystemManager().getFileInfo({ filePath: output.tempFilePath, success: resolve, fail: reject }));
       const reduction = this.originalBytes - file.size;
-      this.update({ result: output.tempFilePath, resultFormat: watermark ? 'PNG' : 'JPEG', resultSize: formatBytes(file.size), resultWidth: size.width, resultHeight: size.height, comparison: watermark ? '原图尺寸 · 已添加文字水印' : reduction > 0 ? `比原图减小 ${((reduction / this.originalBytes) * 100).toFixed(1)}%` : '输出未小于原图，可降低质量或尺寸后重试' });
+      this.update({ result: output.tempFilePath, resultFormat: watermark ? 'PNG' : 'JPEG', resultSize: formatBytes(file.size), resultWidth: size.width, resultHeight: size.height, comparison: watermark ? '原图尺寸 · 已添加文字水印' : crop ? `已裁切 · ${crop.upscaled ? '原图选区较小，已放大到预设尺寸' : '按所选范围导出'}` : reduction > 0 ? `比原图减小 ${((reduction / this.originalBytes) * 100).toFixed(1)}%` : '输出未小于原图，可降低质量或尺寸后重试' });
+      if (!this.closed && wx.pageScrollTo) wx.pageScrollTo({ scrollTop: 0, duration: 200 });
     } catch (error) { this.update({ error: error.message || '处理失败，请尝试更小的输出尺寸' }); }
     finally { this.update({ busy: false }); }
   },

@@ -1,28 +1,50 @@
 <view class="page-shell">
-  <view class="tool-tabs"><button class="tool-tab {{mode === 'compress' ? 'active' : ''}}" disabled="{{busy}}" data-mode="compress" bindtap="onMode">图片压缩</button><button class="tool-tab {{mode === 'watermark' ? 'active' : ''}}" disabled="{{busy}}" data-mode="watermark" bindtap="onMode">加水印</button></view>
-  <view class="surface tool-paper"><view class="tool-kicker">IMAGE / 图片处理</view><view class="section-heading">{{mode === 'watermark' ? '添加文字水印' : '压缩图片'}}</view>
-    <image wx:if="{{source}}" class="image-preview" src="{{source}}" mode="aspectFit" />
+  <view class="tool-tabs"><button class="tool-tab {{mode === 'compress' ? 'active' : ''}}" disabled="{{busy}}" data-mode="compress" bindtap="onMode">图片压缩</button><button class="tool-tab {{mode === 'crop' ? 'active' : ''}}" disabled="{{busy}}" data-mode="crop" bindtap="onMode">图片裁切</button><button class="tool-tab {{mode === 'watermark' ? 'active' : ''}}" disabled="{{busy}}" data-mode="watermark" bindtap="onMode">加水印</button></view>
+  <view class="surface tool-paper">
+    <view class="tool-kicker">图片处理</view><view class="section-heading">{{mode === 'watermark' ? '添加文字水印' : mode === 'crop' ? '裁切图片' : '压缩图片'}}</view>
+    <view wx:if="{{source && mode === 'crop' && cropView && !result}}" class="crop-stage">
+      <view class="crop-frame" style="width: {{cropView.frameWidth}}rpx; height: {{cropView.frameHeight}}rpx;">
+        <image class="crop-image" src="{{source}}" mode="scaleToFill" style="width: {{cropView.imageWidth}}rpx; height: {{cropView.imageHeight}}rpx; left: {{cropView.left}}rpx; top: {{cropView.top}}rpx;" />
+        <view class="crop-guide crop-guide-v1"></view><view class="crop-guide crop-guide-v2"></view><view class="crop-guide crop-guide-h1"></view><view class="crop-guide crop-guide-h2"></view>
+      </view>
+    </view>
+    <image wx:elif="{{source}}" class="image-preview" src="{{result || source}}" mode="aspectFit" bindtap="onPreview" />
     <view wx:else class="image-empty"><view class="image-mark">▧</view><view>从相册选择一张图片</view><view class="tool-note">JPEG / PNG · 最大 20 MB</view></view>
     <view class="source-info" wx:if="{{source}}">原图 {{sourceWidth}} × {{sourceHeight}} · {{sourceSize}}</view>
+    <view class="preview-summary" wx:if="{{result}}"><view class="preview-title">{{mode === 'compress' ? '压缩后实际大小' : '预览文件大小'}} <text>{{resultSize}}</text></view><view class="tool-note">{{resultWidth}} × {{resultHeight}} · {{comparison}}</view><view class="tool-note">上方为处理后的图片，点击可放大；保存与预览使用同一份文件。</view></view>
+    <view class="tool-note" wx:elif="{{source && mode !== 'crop'}}">当前显示原图，调整参数后点击下方按钮生成预览。</view>
     <button class="button button-secondary tool-submit" disabled="{{busy}}" bindtap="onChoose">{{source ? '换张图片' : '选择图片'}}</button>
-    <block wx:if="{{mode === 'compress'}}"><view class="tool-label">输出尺寸</view><picker range="{{sizes}}" value="{{sizeIndex}}" disabled="{{busy}}" bindchange="onSize"><view class="tool-field">{{sizes[sizeIndex]}} <text class="picker-arrow">›</text></view></picker>
-    <view class="quality-label"><text>画质</text><text>{{quality}}%</text></view><slider min="20" max="95" step="5" value="{{quality}}" disabled="{{busy}}" activeColor="#b94f2b" backgroundColor="#dfd9ce" block-size="20" bindchange="onQuality" />
-    <view class="tool-note">数值越低，体积通常越小，细节也会减少。</view>
+    <block wx:if="{{mode === 'compress'}}">
+      <view class="tool-label">输出尺寸</view><radio-group class="option-grid" bindchange="onSize"><label wx:for="{{sizes}}" wx:key="index" class="radio-option {{sizeIndex === index ? 'radio-selected' : ''}}"><radio value="{{index}}" checked="{{sizeIndex === index}}" disabled="{{busy}}" color="#b94f2b" />{{item}}</label></radio-group>
+      <view class="quality-label"><text>画质</text><text>{{quality}}%</text></view><slider min="20" max="95" step="5" value="{{quality}}" disabled="{{busy}}" activeColor="#b94f2b" backgroundColor="#dfd9ce" block-size="20" bindchange="onQuality" />
+      <view class="tool-note">预览会按当前参数实际压缩并计算大小，不会自动保存到相册。</view>
     </block>
-    <view class="watermark-options" wx:if="{{mode === 'watermark'}}">
-      <view class="tool-label">水印内容</view><input class="tool-field watermark-input" maxlength="40" disabled="{{busy}}" value="{{watermarkText}}" data-field="watermarkText" bindinput="onWatermark" placeholder="例如：仅供资料审核使用" />
-      <view class="tool-label">位置</view><picker range="{{watermarkPositions}}" value="{{watermarkPosition}}" disabled="{{busy}}" data-field="watermarkPosition" bindchange="onWatermark"><view class="tool-field">{{watermarkPositions[watermarkPosition]}} <text class="picker-arrow">›</text></view></picker>
+    <block wx:elif="{{mode === 'crop'}}">
+      <view class="tool-label">常用比例</view><radio-group class="option-grid" data-field="cropIndex" bindchange="onCrop"><label wx:for="{{cropPresets}}" wx:key="id" wx:if="{{!item.width}}" class="radio-option {{cropIndex === index ? 'radio-selected' : ''}}"><radio value="{{index}}" checked="{{cropIndex === index}}" disabled="{{busy}}" color="#b94f2b" />{{item.label}}</label></radio-group>
+      <view class="tool-label">证件照尺寸</view><radio-group class="photo-presets" data-field="cropIndex" bindchange="onCrop"><label wx:for="{{cropPresets}}" wx:key="id" wx:if="{{item.width}}" class="radio-option {{cropIndex === index ? 'radio-selected' : ''}}"><radio value="{{index}}" checked="{{cropIndex === index}}" disabled="{{busy}}" color="#b94f2b" /><view>{{item.label}}<view class="preset-detail">{{item.detail}}</view></view></label></radio-group>
+      <view class="tool-note">毫米尺寸按 300 dpi 换算为像素；仅裁切尺寸，不换底、不自动校正人像。实际提交要求以办事平台为准。</view>
+      <block wx:if="{{source}}">
+        <view class="quality-label"><text>放大取景</text><text>{{cropZoom}}%</text></view><slider min="100" max="300" step="5" value="{{cropZoom}}" disabled="{{busy}}" activeColor="#b94f2b" block-size="20" data-field="cropZoom" bindchanging="onCrop" bindchange="onCrop" />
+        <view class="quality-label"><text>左右位置</text><text>{{cropX}}%</text></view><slider min="0" max="100" value="{{cropX}}" disabled="{{busy}}" activeColor="#b94f2b" block-size="20" data-field="cropX" bindchanging="onCrop" bindchange="onCrop" />
+        <view class="quality-label"><text>上下位置</text><text>{{cropY}}%</text></view><slider min="0" max="100" value="{{cropY}}" disabled="{{busy}}" activeColor="#b94f2b" block-size="20" data-field="cropY" bindchanging="onCrop" bindchange="onCrop" />
+        <view class="tool-note">取景框内为保留区域 · 输出 {{cropOutput}} 像素{{cropUpscaled ? ' · 选区较小，导出时会放大' : ''}}</view>
+      </block>
+    </block>
+    <view class="watermark-options" wx:elif="{{mode === 'watermark'}}">
+      <view class="tool-label">水印内容</view><input class="tool-field watermark-input" maxlength="40" disabled="{{busy}}" value="{{watermarkText}}" data-field="watermarkText" bindinput="onWatermark" placeholder="输入水印，例如：仅供资料审核使用" placeholder-style="color: #9b8978;" />
+      <view class="tool-label">水印位置</view><radio-group class="option-grid" data-field="watermarkPosition" bindchange="onWatermark"><label wx:for="{{watermarkPositions}}" wx:key="index" class="radio-option {{watermarkPosition === index ? 'radio-selected' : ''}}"><radio value="{{index}}" checked="{{watermarkPosition === index}}" disabled="{{busy}}" color="#b94f2b" />{{item}}</label></radio-group>
       <view class="tool-label">文字颜色</view><radio-group class="watermark-colors" data-field="watermarkColor" bindchange="onWatermark"><label><radio value="white" checked="{{watermarkColor === 'white'}}" disabled="{{busy}}" color="#b94f2b" />白色</label><label><radio value="black" checked="{{watermarkColor === 'black'}}" disabled="{{busy}}" color="#b94f2b" />黑色</label></radio-group>
       <view class="quality-label"><text>文字大小</text><text>短边的 {{watermarkScale}}%</text></view><slider min="2" max="8" step="1" value="{{watermarkScale}}" disabled="{{busy}}" activeColor="#b94f2b" backgroundColor="#dfd9ce" block-size="20" data-field="watermarkScale" bindchange="onWatermark" />
       <view class="quality-label"><text>不透明度</text><text>{{watermarkOpacity}}%</text></view><slider min="10" max="100" step="5" value="{{watermarkOpacity}}" disabled="{{busy}}" activeColor="#b94f2b" backgroundColor="#dfd9ce" block-size="20" data-field="watermarkOpacity" bindchange="onWatermark" />
-      <view class="tool-note">文字过长会自动缩小。点击生成后，在结果区查看水印效果。</view>
+      <view class="tool-note">全屏平铺会重复添加斜向水印。调整后点击预览，上方显示实际导出效果。</view>
     </view>
-    <button class="button button-primary tool-submit" loading="{{busy}}" disabled="{{!source || busy}}" bindtap="onCompress">{{busy ? '处理中' : (mode === 'watermark' ? '生成水印图片' : '开始压缩')}}</button>
+    <button class="button button-primary tool-submit" loading="{{busy}}" disabled="{{!source || busy}}" bindtap="onCompress">{{busy ? '处理中' : mode === 'watermark' ? '预览水印效果' : mode === 'crop' ? '生成裁切预览' : '预览压缩效果与大小'}}</button>
+    <view class="tool-actions" wx:if="{{result}}"><button class="button button-secondary" bindtap="onPreview">放大预览</button><button class="button button-primary" disabled="{{busy}}" bindtap="onSave">保存相册</button></view>
   </view>
   <view class="tool-error" wx:if="{{error}}">{{error}}</view><button wx:if="{{needPermission}}" class="button button-secondary tool-submit" open-type="openSetting">打开权限设置</button>
-  <view class="tool-result" wx:if="{{result}}"><view class="tool-kicker">处理结果 · {{resultFormat}}</view><image class="image-preview result-preview" src="{{result}}" mode="aspectFit" bindtap="onPreview" /><view class="tool-number">{{resultSize}}</view><view class="tool-note">{{resultWidth}} × {{resultHeight}} · {{comparison}}</view><view class="tool-actions"><button class="button button-secondary" bindtap="onPreview">查看图片</button><button class="button button-primary" disabled="{{busy}}" bindtap="onSave">保存相册</button></view></view>
   <view class="tool-note" wx:if="{{mode === 'compress'}}">按比例缩小、不放大原图，最长边最多 2560 像素。输出为 JPEG，透明区域转为白色。</view>
-  <view class="tool-note" wx:else>加水印保留原图尺寸和透明区域，输出 PNG，文件体积可能增大。支持短边至少 32 像素、最长边 4096 像素且总计不超过 1600 万像素的图片。</view>
+  <view class="tool-note" wx:elif="{{mode === 'crop'}}">普通比例裁切最长边最多 2560 像素，证件照按所选像素尺寸输出。导出 JPEG，透明区域转为白色。</view>
+  <view class="tool-note" wx:else>水印保留原图尺寸和透明区域，输出 PNG，文件体积可能增大。支持短边至少 32 像素、最长边 4096 像素且总计不超过 1600 万像素。</view>
   <view class="tool-note">图片仅在本机处理，不上传、不覆盖原图。离开页面前请保存结果。</view>
   <canvas type="2d" id="compress-canvas" class="processing-canvas"></canvas>
 </view>

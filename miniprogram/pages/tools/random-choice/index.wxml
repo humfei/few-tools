@@ -1,7 +1,7 @@
 <view class="page-shell">
   <view class="tool-tabs"><button class="tool-tab {{mode === 'pick' ? 'active' : ''}}" data-mode="pick" bindtap="onMode">随机抽取</button><button class="tool-tab {{mode === 'group' ? 'active' : ''}}" data-mode="group" bindtap="onMode">随机分组</button></view>
   <view class="surface tool-paper"><view class="tool-kicker">CHOICE / 把选择交给随机</view><view class="section-heading">候选名单</view>
-    <textarea class="tool-field options-input" maxlength="4100" value="{{text}}" data-field="text" bindinput="onInput" placeholder="每行一个选项，例如：&#10;面条&#10;米饭&#10;饺子" />
+    <textarea class="tool-field options-input" maxlength="4100" value="{{text}}" data-field="text" bindinput="onInput" placeholder="{{optionsPlaceholder}}" placeholder-style="white-space: pre-wrap;" />
     <view class="input-hint"><text>2–100 项，重复项自动合并</text><button class="example" bindtap="onExample">填入示例</button></view>
     <view class="tool-label">{{mode === 'pick' ? '抽取数量（不重复）' : '分成几组（人数尽量均匀）'}}</view><input class="tool-field count-input" type="number" maxlength="3" value="{{count}}" data-field="count" bindinput="onInput" />
     <view class="tool-error" wx:if="{{error}}">{{error}}</view><button class="button button-primary tool-submit" bindtap="onDecide">{{results.length ? '再来一次' : '开始随机'}}</button>

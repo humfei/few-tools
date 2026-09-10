@@ -13,9 +13,9 @@ const tools = [
     path: '/pages/tools/date-calculator/index',
   },
   {
-    id: 'image-compressor', name: '图片工具', description: '图片压缩 · 加水印',
+    id: 'image-compressor', name: '图片工具', description: '压缩 · 裁切 · 水印',
     category: '图片工具', badge: '图',
-    keywords: ['图片', '照片', '压缩', '尺寸', 'JPEG', 'PNG', '水印', '加水印'],
+    keywords: ['图片', '照片', '压缩', '尺寸', 'JPEG', 'PNG', '水印', '加水印', '裁切', '裁剪', '证件照', '一寸', '二寸'],
     path: '/pages/tools/image-compressor/index',
   },
   {
