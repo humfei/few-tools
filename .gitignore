@@ -1,0 +1,9 @@
+node_modules/
+coverage/
+.artifacts/
+.codegraph/
+miniprogram/miniprogram_npm/
+project.private.config.json
+*.log
+.DS_Store
+Thumbs.db

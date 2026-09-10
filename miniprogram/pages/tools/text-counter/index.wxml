@@ -1,0 +1,37 @@
+<view class="page-shell">
+
+  <view class="surface input-panel">
+    <view class="input-panel__heading">
+      <view class="section-heading">输入文本</view>
+      <text class="helper-text">上限 {{maxLength}} 字符</text>
+    </view>
+    <textarea class="text-input" value="{{text}}" bindinput="onTextInput" maxlength="{{maxLength}}" placeholder="在这里输入，或长按粘贴文本…" placeholder-class="text-input__placeholder" show-confirm-bar="{{false}}" aria-label="待统计的文本" />
+    <view class="input-panel__footer">仅在本机统计，不上传、不保存文本。</view>
+  </view>
+
+  <view class="stats-grid">
+    <view class="stat-card stat-card--primary">
+      <view class="stat-card__value">{{stats.characters}}</view>
+      <view class="stat-card__label">字符数</view>
+    </view>
+    <view class="stat-card">
+      <view class="stat-card__value">{{stats.withoutWhitespace}}</view>
+      <view class="stat-card__label">去空白字符数</view>
+    </view>
+    <view class="stat-card">
+      <view class="stat-card__value">{{stats.words}}</view>
+      <view class="stat-card__label">英文单词</view>
+    </view>
+    <view class="stat-card">
+      <view class="stat-card__value">{{stats.lines}}</view>
+      <view class="stat-card__label">行数</view>
+    </view>
+  </view>
+
+  <view class="actions">
+    <button class="button button-secondary actions__clear" hover-class="button-pressed" disabled="{{!text}}" bindtap="onClear">清空</button>
+    <button class="button button-primary actions__copy" hover-class="button-pressed" disabled="{{!text}}" bindtap="onCopy">复制统计结果</button>
+  </view>
+
+  <view class="helper-text counting-note">字符数包含标点、空格和换行；组合表情可能计为多个字符。英文单词按连续英文字母统计，支持词内连字符和撇号；行数包含空行。</view>
+</view>

@@ -1,0 +1,10 @@
+@import "../../styles/tool-form.wxss";
+.order-heading { font-size: 36rpx; font-weight: 600; margin-top: 12rpx; }
+.order-list { margin-top: 28rpx; border: 1rpx solid var(--color-border); border-top: 4rpx solid #373b34; border-radius: 16rpx; overflow: hidden; background: var(--color-surface); }
+.order-row { display: flex; align-items: center; gap: 20rpx; padding: 22rpx 20rpx; border-bottom: 1rpx solid var(--color-border); }
+.order-number { width: 36rpx; font-family: Georgia, serif; font-size: 30rpx; color: #a49781; }
+.order-name { flex: 1; min-width: 0; font-size: 28rpx; }
+.order-category { font-size: 22rpx; color: var(--color-muted); margin-top: 4rpx; }
+.order-actions { display: flex; gap: 8rpx; }
+button.move-button { width: 76rpx; min-height: 76rpx; padding: 0; margin: 0; line-height: 76rpx; font-size: 36rpx; color: var(--color-primary); background: #eee7db; border-radius: 12rpx; }
+button.move-button[disabled] { background: transparent; color: #c6c0b5; }

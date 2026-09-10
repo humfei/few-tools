@@ -1,0 +1,7 @@
+<view class="page-shell">
+  <view class="order-heading">把常用的放在前面。</view>
+  <view class="tool-note">用上下箭头调整顺序，每次调整自动保存在本机。首页按从左到右、从上到下排列。</view>
+  <view class="tool-error" wx:if="{{error}}">{{error}}</view>
+  <view class="order-list" wx:if="{{ready}}"><view class="order-row" wx:for="{{items}}" wx:key="id"><text class="order-number">{{index + 1}}</text><view class="order-name"><view>{{item.name}}</view><view class="order-category">{{item.category}}</view></view><view class="order-actions"><button class="move-button" disabled="{{index === 0}}" data-id="{{item.id}}" data-offset="-1" bindtap="onMove" aria-label="上移{{item.name}}">↑</button><button class="move-button" disabled="{{index === items.length - 1}}" data-id="{{item.id}}" data-offset="1" bindtap="onMove" aria-label="下移{{item.name}}">↓</button></view></view></view>
+  <button class="button button-secondary tool-submit" disabled="{{!ready}}" bindtap="onReset">恢复默认顺序</button>
+</view>

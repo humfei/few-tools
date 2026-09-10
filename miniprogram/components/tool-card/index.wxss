@@ -1,0 +1,31 @@
+button.tool-card { display: block; width: 100%; min-height: 360rpx; margin: 0; padding: 24rpx; border: 1rpx solid #dfd9ce; border-radius: 20rpx; background: #fffdf8; text-align: left; line-height: 1.5; font-weight: normal; box-sizing: border-box; box-shadow: 0 5rpx 0 #e9e3d8; }
+.tool-card::after { border: 0; }
+button.tool-card--pressed { background: #f0e9dc; }
+.tool-card__top { display: flex; align-items: center; justify-content: space-between; }
+.tool-card__category { color: #8a8276; font-size: 20rpx; }
+.tool-card__arrow { color: #a29889; font-size: 28rpx; }
+.tool-card__icon { position: relative; width: 100rpx; height: 112rpx; margin: 24rpx 0 22rpx; }
+.playing-card { position: absolute; width: 62rpx; height: 84rpx; border: 2rpx solid #514d43; border-radius: 8rpx; }
+.back-card { top: 2rpx; left: 8rpx; background: #e5dac6; transform: rotate(-14deg); }
+.front-card { top: 12rpx; left: 30rpx; background: #fffdf8; color: #3c4037; transform: rotate(9deg); text-align: center; line-height: 84rpx; font-size: 46rpx; }
+.document-icon { position: relative; width: 76rpx; height: 94rpx; padding: 17rpx 10rpx 10rpx; box-sizing: border-box; border: 2rpx solid #72664f; border-radius: 5rpx; background: #faf5e9; box-shadow: 4rpx 4rpx 0 #e5dac6; transform: rotate(5deg); }
+.document-fold { position: absolute; top: -2rpx; right: -2rpx; width: 17rpx; height: 17rpx; border-left: 2rpx solid #72664f; border-bottom: 2rpx solid #72664f; border-radius: 0 4rpx 0 3rpx; background: #e5dac6; }
+.text-symbol { display: block; color: #72664f; font-family: Georgia, serif; font-size: 34rpx; line-height: 42rpx; }
+.text-rule { height: 2rpx; width: 46rpx; margin-top: 6rpx; background: #b4a58f; }
+.text-rule--short { width: 32rpx; }
+.tool-card__name { color: #292a27; font-size: 30rpx; font-weight: 600; }
+.tool-card__description { margin-top: 10rpx; color: #827e74; font-size: 22rpx; min-height: 66rpx; }
+.ledger-icon { width: 72rpx; height: 92rpx; padding-left: 16rpx; box-sizing: border-box; border: 2rpx solid #71604a; border-left: 8rpx solid #71604a; border-radius: 5rpx 10rpx 10rpx 5rpx; color: #71604a; font-size: 38rpx; background: #eee4d2; transform: rotate(-5deg); }
+.ledger-lines { width: 32rpx; height: 8rpx; border-top: 2rpx solid #b4a58f; border-bottom: 2rpx solid #b4a58f; }
+.dice-icon { position: relative; width: 78rpx; height: 78rpx; margin-top: 8rpx; border: 2rpx solid #72664f; border-radius: 12rpx; background: #eee4d2; box-shadow: 4rpx 4rpx 0 #d8ccb7; transform: rotate(-8deg); }
+.dice-dot { position: absolute; width: 12rpx; height: 12rpx; border-radius: 50%; background: #72664f; }
+.dice-dot--one { top: 14rpx; left: 14rpx; }
+.dice-dot--two { top: 14rpx; right: 14rpx; }
+.dice-dot--three { top: 33rpx; left: 33rpx; }
+.dice-dot--four { bottom: 14rpx; left: 14rpx; }
+.dice-dot--five { bottom: 14rpx; right: 14rpx; }
+.calendar-icon { width: 82rpx; height: 88rpx; border: 2rpx solid #72664f; border-radius: 8rpx; text-align: center; font-family: Georgia, serif; color: #72664f; font-size: 46rpx; background: #faf5e9; transform: rotate(4deg); overflow: hidden; }
+.calendar-top { height: 18rpx; background: #72664f; }
+.photo-icon { position: relative; width: 88rpx; height: 76rpx; border: 2rpx solid #576252; border-radius: 6rpx; background: #edf0e5; margin-top: 12rpx; overflow: hidden; transform: rotate(-5deg); }
+.photo-sun { position: absolute; width: 16rpx; height: 16rpx; border-radius: 50%; background: #a9986c; left: 14rpx; top: 12rpx; }
+.photo-mountain { position: absolute; width: 64rpx; height: 64rpx; transform: rotate(45deg); background: #78836b; left: 22rpx; top: 38rpx; }

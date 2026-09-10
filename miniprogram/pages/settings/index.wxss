@@ -1,0 +1,28 @@
+@import "../../styles/tool-form.wxss";
+.about { padding: 24rpx 0 32rpx; }
+.about-stamp { float: right; width: 70rpx; height: 70rpx; border: 2rpx solid var(--color-primary); color: var(--color-primary); line-height: 70rpx; text-align: center; border-radius: 14rpx; transform: rotate(6deg); }
+.about-name { font-size: 42rpx; font-weight: 600; }
+.about-description { margin-top: 20rpx; font-size: 26rpx; color: #6d675d; line-height: 1.8; }
+.group-title { font-size: 26rpx; font-weight: 600; margin-top: 24rpx; }
+button.text-action { margin: 0; width: auto; padding: 12rpx 0; text-align: left; color: #6d675d; background: transparent; font-size: 24rpx; font-weight: normal; }
+.menu-group { background: var(--color-surface); border: 1rpx solid var(--color-border); border-radius: 16rpx; overflow: hidden; }
+button.menu-row { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 0; padding: 26rpx 24rpx; background: transparent; text-align: left; border-radius: 0; border-bottom: 1rpx solid var(--color-border); color: var(--color-text); font-size: 28rpx; font-weight: normal; line-height: 1.6; }
+button.menu-row > text { color: var(--color-muted); margin-left: 20rpx; }
+.menu-sub { font-size: 22rpx; color: var(--color-muted); font-weight: normal; }
+.section-body { padding: 8rpx 24rpx 28rpx; border-bottom: 1rpx solid var(--color-border); }
+.section-intro { margin: 16rpx 0; font-size: 26rpx; }
+.storage-numbers, .storage-top { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.storage-numbers { margin-top: 20rpx; font-size: 36rpx; }
+.storage-track { height: 12rpx; border-radius: 6rpx; background: #e7e0d4; overflow: hidden; margin-top: 16rpx; }
+.storage-bar { height: 100%; background: var(--color-primary); min-width: 2rpx; }
+.storage-item, .network-item { padding: 24rpx 0; border-bottom: 1rpx solid var(--color-border); font-size: 26rpx; }
+.storage-item .tool-note, .network-item .tool-note { margin-top: 8rpx; }
+.storage-actions { display: flex; gap: 16rpx; margin-top: 24rpx; }
+.storage-actions > button { flex: 1; width: 0; padding: 18rpx 8rpx; font-size: 24rpx; }
+button.danger, .warning { color: #9b3d25; }
+.warning { font-size: 22rpx; margin-top: 12rpx; }
+button[disabled] { opacity: 0.4; }
+.local-badge { font-size: 20rpx; background: #edf0e5; color: #56644a; padding: 4rpx 12rpx; border-radius: 6rpx; }
+button.permission-button { margin-top: 24rpx; width: 100%; }
+.settings-footer { margin: 36rpx 0 0; color: var(--color-muted); font-size: 22rpx; text-align: center; }
+.paragraph-break { height: 12rpx; }

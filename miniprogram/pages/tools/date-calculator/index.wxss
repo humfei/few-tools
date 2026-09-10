@@ -1,0 +1,7 @@
+@import "../../../styles/tool-form.wxss";
+.date-field { display: flex; justify-content: space-between; }
+.date-field > text { color: var(--color-muted); font-size: 24rpx; }
+button.today { background: transparent; color: var(--color-primary); font-size: 24rpx; margin: 0; padding: 12rpx 0; text-align: right; font-weight: normal; width: 100%; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; margin-top: 28rpx; font-size: 26rpx; }
+.direction { display: flex; gap: 32rpx; }
+.tool-number { font-size: 56rpx; }

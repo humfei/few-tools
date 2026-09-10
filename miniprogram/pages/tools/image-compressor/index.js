@@ -1,0 +1,97 @@
+const { fitImage, formatBytes } = require('../../../utils/image-compressor');
+const { POSITIONS, validateWatermark, drawWatermark } = require('../../../utils/image-watermark');
+
+function call(name, options) {
+  return new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
+}
+
+Page({
+  data: { source: '', sourceSize: '', sourceWidth: 0, sourceHeight: 0, quality: 75, sizes: ['最长边 800 像素', '最长边 1280 像素', '最长边 1920 像素', '最长边 2560 像素'], sizeIndex: 2, result: '', resultSize: '', resultWidth: 0, resultHeight: 0, comparison: '', busy: false, error: '', needPermission: false },
+  onLoad() {
+    this.setData({ mode: 'compress', resultFormat: '', watermarkText: '', watermarkPosition: 0, watermarkPositions: ['右下角', '左下角', '右上角', '左上角', '居中'], watermarkScale: 4, watermarkOpacity: 60, watermarkColor: 'white' });
+  },
+  onMode(event) {
+    if (this.data.busy) return;
+    this.update({ mode: event.currentTarget.dataset.mode, result: '', comparison: '', error: '', needPermission: false });
+  },
+  onUnload() { this.closed = true; },
+  update(data) { if (!this.closed) this.setData(data); },
+  async onChoose() {
+    if (this.data.busy) return;
+    this.update({ busy: true, error: '' });
+    try {
+      const response = await call('chooseMedia', { count: 1, mediaType: ['image'], sourceType: ['album'], sizeType: ['original'] });
+      if (this.closed) return;
+      const file = response.tempFiles[0];
+      if (!file || file.size > 20 * 1024 * 1024) throw new Error('请选择不超过 20 MB 的图片');
+      const info = await call('getImageInfo', { src: file.tempFilePath });
+      if (!['jpeg', 'jpg', 'png'].includes(info.type.toLowerCase())) throw new Error('目前支持 JPEG、PNG 静态图片');
+      if (info.width * info.height > 30000000) throw new Error('请选择不超过 3000 万像素的图片');
+      if (this.closed) return;
+      this.originalBytes = file.size;
+      this.update({ source: file.tempFilePath, sourceSize: formatBytes(file.size), sourceWidth: info.width, sourceHeight: info.height, result: '', comparison: '' });
+    } catch (error) {
+      if (!/cancel/i.test(error.errMsg || '')) this.update({ error: error.message || '读取失败，请检查相册权限或换张图片' });
+    } finally { this.update({ busy: false }); }
+  },
+  onQuality(event) { if (!this.data.busy) this.update({ quality: event.detail.value, result: '', comparison: '' }); },
+  onSize(event) { if (!this.data.busy) this.update({ sizeIndex: Number(event.detail.value), result: '', comparison: '' }); },
+  onWatermark(event) {
+    if (this.data.busy) return;
+    const field = event.currentTarget.dataset.field;
+    if (!['watermarkText', 'watermarkPosition', 'watermarkScale', 'watermarkOpacity', 'watermarkColor'].includes(field)) return;
+    const value = ['watermarkPosition', 'watermarkScale', 'watermarkOpacity'].includes(field) ? Number(event.detail.value) : event.detail.value;
+    this.update({ [field]: value, result: '', comparison: '', error: '' });
+  },
+  canvasNode() {
+    return new Promise((resolve, reject) => {
+      wx.createSelectorQuery().in(this).select('#compress-canvas').fields({ node: true, size: true }).exec((results) => {
+        if (results && results[0] && results[0].node) resolve(results[0].node);
+        else reject(new Error('画布未准备好，请重新进入工具'));
+      });
+    });
+  },
+  async onCompress() {
+    if (this.data.busy || !this.data.source) return;
+    this.update({ busy: true, error: '', result: '', comparison: '' });
+    try {
+      const watermark = this.data.mode === 'watermark' ? validateWatermark({ text: this.data.watermarkText, position: POSITIONS[this.data.watermarkPosition], scale: this.data.watermarkScale, opacity: this.data.watermarkOpacity, color: this.data.watermarkColor }) : null;
+      const canvas = await this.canvasNode();
+      const image = canvas.createImage();
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error('图片解码失败，请换张图片'));
+        image.src = this.data.source;
+      });
+      if (this.closed) return;
+      if (watermark && (Math.max(image.width, image.height) > 4096 || image.width * image.height > 16000000)) throw new Error('原尺寸水印支持最长边 4096 像素、1600 万像素以内的图片，请选择较小的图片');
+      const size = watermark ? { width: image.width, height: image.height } : fitImage(image.width, image.height, [800, 1280, 1920, 2560][this.data.sizeIndex]);
+      canvas.width = size.width;
+      canvas.height = size.height;
+      const context = canvas.getContext('2d');
+      if (!watermark) {
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, size.width, size.height);
+      }
+      context.drawImage(image, 0, 0, size.width, size.height);
+      if (watermark) drawWatermark(context, size.width, size.height, watermark);
+      const output = await call('canvasToTempFilePath', { canvas, width: size.width, height: size.height, destWidth: size.width, destHeight: size.height, fileType: watermark ? 'png' : 'jpg', quality: watermark ? 1 : this.data.quality / 100 });
+      const file = await new Promise((resolve, reject) => wx.getFileSystemManager().getFileInfo({ filePath: output.tempFilePath, success: resolve, fail: reject }));
+      const reduction = this.originalBytes - file.size;
+      this.update({ result: output.tempFilePath, resultFormat: watermark ? 'PNG' : 'JPEG', resultSize: formatBytes(file.size), resultWidth: size.width, resultHeight: size.height, comparison: watermark ? '原图尺寸 · 已添加文字水印' : reduction > 0 ? `比原图减小 ${((reduction / this.originalBytes) * 100).toFixed(1)}%` : '输出未小于原图，可降低质量或尺寸后重试' });
+    } catch (error) { this.update({ error: error.message || '处理失败，请尝试更小的输出尺寸' }); }
+    finally { this.update({ busy: false }); }
+  },
+  onPreview() { if (this.data.result) wx.previewImage({ urls: [this.data.result] }); },
+  async onSave() {
+    if (!this.data.result || this.data.busy) return;
+    this.update({ busy: true, error: '', needPermission: false });
+    try {
+      await call('saveImageToPhotosAlbum', { filePath: this.data.result });
+      if (!this.closed) wx.showToast({ title: '已保存到相册', icon: 'success' });
+    } catch (error) {
+      const permission = /auth|deny|denied/i.test(error.errMsg || '');
+      this.update({ error: permission ? '需要相册写入权限，请在设置中允许后重试' : '保存未完成，请重试', needPermission: permission });
+    } finally { this.update({ busy: false }); }
+  },
+});

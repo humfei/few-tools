@@ -1,0 +1,84 @@
+@import "styles/theme.wxss";
+
+page {
+  min-height: 100%;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 28rpx;
+  line-height: 1.6;
+}
+
+view,
+input,
+textarea,
+button {
+  box-sizing: border-box;
+}
+
+button::after {
+  border: 0;
+}
+
+.page-shell {
+  padding: 24rpx 32rpx 48rpx;
+  padding-bottom: calc(48rpx + env(safe-area-inset-bottom));
+}
+
+.surface {
+  padding: 24rpx;
+  border: 1rpx solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.page-title {
+  font-size: 48rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.page-description {
+  margin-top: 16rpx;
+  color: var(--color-muted);
+  font-size: 26rpx;
+}
+
+.section-heading {
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+button.button {
+  margin: 0;
+  padding: 24rpx 32rpx;
+  border-radius: 14rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+button.button-primary {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+button.button-secondary {
+  background: var(--color-soft);
+  color: var(--color-primary);
+}
+
+button.button[disabled] {
+  background: #e6e1d8;
+  color: #a39b8e;
+}
+
+.button-pressed {
+  opacity: 0.78;
+}
+
+.helper-text {
+  color: var(--color-muted);
+  font-size: 24rpx;
+  line-height: 1.8;
+}

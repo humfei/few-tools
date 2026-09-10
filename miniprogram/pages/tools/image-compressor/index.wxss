@@ -1,0 +1,10 @@
+@import "../../../styles/tool-form.wxss";
+.image-preview { width: 100%; height: 320rpx; margin-top: 24rpx; background: #eee8dc; border-radius: 12rpx; }
+.image-empty { padding: 40rpx 0 12rpx; text-align: center; color: var(--color-muted); }
+.image-mark { font-size: 80rpx; color: #9b8a71; }
+.source-info { margin-top: 12rpx; font-size: 22rpx; color: var(--color-muted); }
+.picker-arrow { float: right; }
+.quality-label { display: flex; justify-content: space-between; margin-top: 28rpx; font-size: 26rpx; }
+.watermark-colors { display: flex; gap: 36rpx; font-size: 26rpx; }
+.result-preview { margin: 8rpx 0 24rpx; }
+.processing-canvas { position: fixed; left: -9999px; top: 0; width: 256px; height: 256px; pointer-events: none; }

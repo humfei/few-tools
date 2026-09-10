@@ -1,0 +1,87 @@
+<template name="settlement">
+  <view class="result-grid">
+    <view class="result-column" wx:for="{{resultRows}}" wx:key="index">
+      <view class="avatar avatar-{{index}}">{{item.avatar}}</view>
+
+      <view class="result-total">累计 {{item.total}}</view>
+      <view class="result-score {{item.score > 0 ? 'positive' : ''}}">{{item.label}}</view>
+    </view>
+  </view>
+</template>
+<view class="page-shell">
+  <view class="error" wx:if="{{error && !editing && !preview && !managing}}" role="alert">{{error}}</view>
+  <block wx:if="{{!blocked}}">
+    <view class="tabs">
+      <button class="tab {{tab === 'current' ? 'selected' : ''}}" data-tab="current" bindtap="onTab">当前记分</button>
+      <button class="tab {{tab === 'history' ? 'selected' : ''}}" data-tab="history" bindtap="onTab">历史对局 · {{history.length}}</button>
+    </view>
+    <block wx:if="{{tab === 'current'}}">
+      <view class="surface board">
+        <view class="board-heading"><view><view class="section-heading">本场对局</view><view class="helper-text round-count">已记 {{rounds.length}} 轮</view></view><button class="edit-players" bindtap="onEditPlayers">修改玩家</button></view>
+        <view class="table-row table-head">
+          <text class="round-number">轮次</text>
+          <view class="player-column" wx:for="{{rows}}" wx:key="index"><view class="avatar avatar-{{index}}">{{item.avatar}}</view></view>
+        </view>
+        <view class="empty" wx:if="{{!rounds.length}}">还没有记录，添加第一轮吧。</view>
+        <view class="table-row" wx:for="{{rounds}}" wx:key="number">
+          <text class="round-number">{{item.number}}</text>
+          <text class="cell {{count === 0 ? 'winner' : ''}}" wx:for="{{item.counts}}" wx:for-item="count" wx:for-index="position" wx:key="position">{{count === 0 ? '出完' : count}}</text>
+        </view>
+        <view class="table-row total-row"><text class="round-number">累计</text><text class="cell" wx:for="{{rows}}" wx:key="index">{{item.total}}</text></view>
+      </view>
+      <view class="actions"><button class="action secondary" disabled="{{!rounds.length}}" bindtap="onUndo">撤销一轮</button><button class="action primary" bindtap="onOpenRound">添加一轮</button></view>
+      <button class="action settle" disabled="{{!rounds.length}}" bindtap="onPreview">结算本场对局</button>
+      <view class="rules helper-text">计分规则：每人填写 0–52 剩余分，不做额外加权。每轮恰好一人出完；每人结算分＝全场剩余分合计 − 本人剩余分 × 4，四人结算分之和为 0。正数为赢分，负数为输分。</view>
+    </block>
+    <block wx:else>
+      <view class="empty surface" wx:if="{{!history.length}}">还没有历史对局，结算后会保存在这里。</view>
+      <view class="surface history-card" wx:for="{{history}}" wx:key="id" wx:for-item="session">
+        <view class="history-heading"><view class="history-caption"><view class="section-heading">{{session.time}}</view><view class="helper-text round-count">共 {{session.count}} 轮</view></view><view class="history-actions"><button class="history-detail-button" data-id="{{session.id}}" bindtap="onDetails">详情</button><button class="history-delete-button" data-id="{{session.id}}" bindtap="onDelete" aria-label="删除{{session.time}}的对局"><image class="delete-icon" src="/assets/icons/delete.svg" mode="aspectFit" /></button></view></view>
+        <template is="settlement" data="{{resultRows: session.rows}}" />
+      </view>
+      <button wx:if="{{history.length}}" class="action secondary clear-history" bindtap="onDelete">清空历史记录</button>
+      <view class="rules helper-text">记录仅保存在本机；清理小程序数据或更换设备后无法找回。</view>
+    </block>
+  </block>
+</view>
+<view class="modal-mask" wx:if="{{editing || preview || managing || detailSession}}" catchtouchmove="onPreventTouch"></view>
+<view class="modal-layer" wx:if="{{editing || preview || managing || detailSession}}" style="bottom: {{keyboardHeight}}px;">
+  <view class="dialog" role="dialog" aria-modal="true" aria-label="{{detailSession ? '对局详情' : editing ? '添加一轮' : preview ? '预览结算' : '修改玩家'}}">
+    <block wx:if="{{editing}}">
+      <view class="section-heading">添加第 {{rounds.length + 1}} 轮</view>
+      <view class="helper-text dialog-note">填写剩余分，出完者填 0。只留一项空白时，自动按 0 保存。</view>
+      <view class="input-grid">
+        <view class="input-column" wx:for="{{rows}}" wx:key="index">
+          <view class="avatar avatar-{{index}}">{{item.avatar}}</view>
+          <input class="score-input score-input-{{index}}" type="number" maxlength="2" value="{{form[index]}}" data-index="{{index}}" bindinput="onInput" hold-keyboard="{{true}}" adjust-position="{{false}}" bindkeyboardheightchange="onKeyboardHeight" aria-label="{{item.name}}剩余分" />
+        </view>
+      </view>
+    </block>
+    <block wx:elif="{{preview}}">
+      <view class="section-heading">预览结算 <text class="helper-text">共 {{rounds.length}} 轮</text></view>
+      <template is="settlement" data="{{resultRows: rows}}" />
+      <view class="helper-text dialog-note">确认后保存到历史并开始新对局，保留玩家名称与顺序。</view>
+    </block>
+    <block wx:elif="{{managing}}">
+      <view class="section-heading">修改玩家</view>
+      <view class="helper-text dialog-note">名称只填一个字；调整顺序时，分数跟随玩家移动。</view>
+      <view class="player-edit-row" wx:for="{{playerDraft}}" wx:key="index">
+        <text class="edit-position">{{index + 1}}</text>
+        <input class="name-input" value="{{item.name}}" maxlength="1" data-index="{{index}}" bindinput="onPlayerInput" hold-keyboard="{{true}}" adjust-position="{{false}}" bindkeyboardheightchange="onKeyboardHeight" aria-label="第{{index + 1}}位玩家名称" />
+        <button class="move-player" disabled="{{index === 0}}" data-index="{{index}}" data-offset="-1" bindtap="onMovePlayer" aria-label="前移{{item.name}}">↑</button>
+        <button class="move-player" disabled="{{index === 3}}" data-index="{{index}}" data-offset="1" bindtap="onMovePlayer" aria-label="后移{{item.name}}">↓</button>
+      </view>
+    </block>
+    <block wx:elif="{{detailSession}}">
+      <view class="section-heading">对局详情</view>
+      <view class="helper-text dialog-note">{{detailSession.time}} · 共 {{detailSession.count}} 轮</view>
+      <view class="table-row table-head details-head"><text class="round-number">轮次</text><view class="player-column" wx:for="{{detailSession.rows}}" wx:key="index"><view class="avatar avatar-{{index}}">{{item.avatar}}</view></view></view>
+      <scroll-view class="details-scroll" style="height: {{detailSession.count * 68}}rpx;" scroll-y="{{true}}">
+        <view class="table-row" wx:for="{{detailSession.rounds}}" wx:key="number"><text class="round-number">{{item.number}}</text><text class="cell {{count === 0 ? 'winner' : ''}}" wx:for="{{item.counts}}" wx:for-item="count" wx:for-index="position" wx:key="position">{{count === 0 ? '出完' : count}}</text></view>
+      </scroll-view>
+      <view class="table-row total-row"><text class="round-number">累计</text><text class="cell" wx:for="{{detailSession.rows}}" wx:key="index">{{item.total}}</text></view>
+    </block>
+    <view class="error" wx:if="{{error}}" role="alert">{{error}}</view>
+    <view class="actions dialog-actions"><button class="action secondary" bindtap="onCancel">{{detailSession ? '关闭' : preview ? '继续记分' : '取消'}}</button><button wx:if="{{editing}}" class="action primary" bindtap="onSaveRound">保存本轮</button><button wx:elif="{{preview}}" class="action primary" bindtap="onArchive">确认结算</button><button wx:elif="{{managing}}" class="action primary" bindtap="onSavePlayers">保存修改</button></view>
+  </view>
+</view>

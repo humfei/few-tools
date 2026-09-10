@@ -1,0 +1,14 @@
+{
+  "name": "few-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "几样工具：工具合集类微信小程序",
+  "scripts": {
+    "check": "node scripts/check-project.js",
+    "test": "node --test",
+    "test:watch": "node --test --watch"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

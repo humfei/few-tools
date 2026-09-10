@@ -1,0 +1,6 @@
+@import "../../../styles/tool-form.wxss";
+.options-input { margin-top: 20rpx; height: 300rpx; line-height: 1.8; }
+.input-hint { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; font-size: 22rpx; color: var(--color-muted); }
+button.example { width: auto; margin: 0; padding: 16rpx 0; background: transparent; color: var(--color-primary); font-size: 22rpx; font-weight: normal; }
+.result-group { margin-bottom: 24rpx; }
+.result-item { font-size: 34rpx; color: var(--color-text); overflow-wrap: anywhere; margin-top: 12rpx; }

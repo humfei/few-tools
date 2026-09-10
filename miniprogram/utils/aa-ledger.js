@@ -1,0 +1,73 @@
+const STORAGE_KEY = 'few-tools:aa-ledger:v1';
+
+function amountToCents(value) {
+  const text = String(value).trim();
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(text)) throw new Error('金额最多两位小数');
+  const [whole, fraction = ''] = text.split('.');
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (cents <= 0 || cents > 100000000) throw new Error('金额须大于 0 且不超过 100 万元');
+  return cents;
+}
+
+function money(cents) {
+  return (cents / 100).toFixed(2);
+}
+
+function createLedger(title, names) {
+  const members = names.map((name) => name.trim());
+  if (members.length < 2 || members.length > 20 || members.some((name) => !name || name.length > 12)) throw new Error('请填写 2–20 位成员，每个名字 1–12 字');
+  if (new Set(members).size !== members.length) throw new Error('成员名字不能重复');
+  if (!title.trim() || title.trim().length > 24) throw new Error('账本名称请填写 1–24 字');
+  return { version: 1, title: title.trim(), members, expenses: [] };
+}
+
+function validateExpense(expense, count) {
+  if (!expense || typeof expense.id !== 'string' || typeof expense.note !== 'string' || !expense.note.trim() || expense.note.length > 40 || !Number.isSafeInteger(expense.cents) || expense.cents < 1 || expense.cents > 100000000) throw new Error('支出数据无效');
+  const validIndex = (index) => Number.isInteger(index) && index >= 0 && index < count;
+  if (!validIndex(expense.payer) || !Array.isArray(expense.participants) || !expense.participants.length || expense.participants.some((index) => !validIndex(index)) || new Set(expense.participants).size !== expense.participants.length) throw new Error('请选择垫付人和分摊成员');
+  return expense;
+}
+
+function restoreLedger(value) {
+  if (!value || value.version !== 1 || typeof value.title !== 'string' || !Array.isArray(value.members) || value.members.some((name) => typeof name !== 'string') || !Array.isArray(value.expenses) || value.expenses.length > 1000) throw new Error('账本格式异常，原记录未被覆盖');
+  const ledger = createLedger(value.title, value.members);
+  ledger.expenses = value.expenses.map((expense) => {
+    validateExpense(expense, ledger.members.length);
+    return { ...expense, participants: expense.participants.slice() };
+  });
+  if (new Set(ledger.expenses.map((expense) => expense.id)).size !== ledger.expenses.length) throw new Error('支出编号重复');
+  return ledger;
+}
+
+function summarize(ledger) {
+  const members = ledger.members.map((name) => ({ name, paid: 0, share: 0, balance: 0 }));
+  let total = 0;
+  ledger.expenses.forEach((expense) => {
+    validateExpense(expense, members.length);
+    total += expense.cents;
+    members[expense.payer].paid += expense.cents;
+    const participants = expense.participants.slice().sort((a, b) => a - b);
+    const base = Math.floor(expense.cents / participants.length);
+    const remainder = expense.cents % participants.length;
+    participants.forEach((index, position) => { members[index].share += base + (position < remainder ? 1 : 0); });
+  });
+  members.forEach((member) => { member.balance = member.paid - member.share; });
+  const debtors = members.map((member, index) => ({ index, amount: -member.balance })).filter((item) => item.amount > 0);
+  const creditors = members.map((member, index) => ({ index, amount: member.balance })).filter((item) => item.amount > 0);
+  const transfers = [];
+  let debtor = 0;
+  let creditor = 0;
+  while (debtor < debtors.length && creditor < creditors.length) {
+    const from = debtors[debtor];
+    const to = creditors[creditor];
+    const cents = Math.min(from.amount, to.amount);
+    transfers.push({ from: from.index, to: to.index, cents });
+    from.amount -= cents;
+    to.amount -= cents;
+    if (!from.amount) debtor += 1;
+    if (!to.amount) creditor += 1;
+  }
+  return { total, members, transfers };
+}
+
+module.exports = { STORAGE_KEY, amountToCents, money, createLedger, validateExpense, restoreLedger, summarize };

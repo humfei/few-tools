@@ -1,0 +1,24 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/tools/text-counter/index",
+    "pages/tools/big-two/index",
+    "pages/tools/aa-ledger/index",
+    "pages/tools/random-choice/index",
+    "pages/tools/date-calculator/index",
+    "pages/tools/image-compressor/index",
+    "pages/settings/index",
+    "pages/filing/index",
+    "pages/tool-order/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "几样工具",
+    "navigationBarBackgroundColor": "#f4f1eb",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f4f1eb",
+    "backgroundTextStyle": "dark"
+  },
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents",
+  "sitemapLocation": "sitemap.json"
+}

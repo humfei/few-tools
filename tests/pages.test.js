@@ -1,0 +1,461 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+const { Script } = require('node:vm');
+
+// 仅模拟平台接口以验证页面逻辑；不替代微信开发者工具和真机测试。
+test('工具排序保存后首页立即采用，搜索清空保持顺序，写入失败保留原位置', () => {
+  let saved;
+  let fail = false;
+  const page = loadPage('pages/tool-order/index.js', {
+    getStorageSync: () => saved,
+    setStorageSync(key, value) { if (fail) throw new Error('空间不足'); saved = value; },
+  });
+  page.onLoad();
+  const first = page.data.items[0].id;
+  const move = { currentTarget: { dataset: { id: first, offset: 1 } } };
+  page.onMove(move);
+  assert.equal(saved[1], first);
+  const before = JSON.stringify(page.data.items);
+  fail = true;
+  page.onMove(move);
+  assert.equal(JSON.stringify(page.data.items), before);
+  assert.ok(page.data.error);
+  const home = loadPage('pages/index/index.js', { getStorageSync: () => saved });
+  home.onShow();
+  assert.equal(home.data.visibleTools[1].id, first);
+  home.onSearchInput({ detail: { value: '日期' } });
+  assert.equal(home.data.visibleTools[0].id, 'date-calculator');
+  home.onClearSearch();
+  assert.equal(home.data.visibleTools[1].id, first);
+});
+
+test('恢复默认顺序需要确认且仅移除排序配置，读取失败禁止修改', () => {
+  let confirm = false;
+  const removed = [];
+  const page = loadPage('pages/tool-order/index.js', {
+    getStorageSync: () => ['text-counter'],
+    removeStorageSync: (key) => removed.push(key),
+    showModal: (options) => options.success({ confirm }),
+  });
+  page.onLoad();
+  page.onReset();
+  assert.equal(removed.length, 0);
+  confirm = true;
+  page.onReset();
+  assert.deepEqual(removed, ['few-tools:tool-order:v1']);
+  assert.equal(page.data.items[0].id, 'random-choice');
+  const failed = loadPage('pages/tool-order/index.js', {
+    getStorageSync() { throw new Error('读取失败'); },
+    setStorageSync() { assert.fail('不应覆盖未读取的配置'); },
+  });
+  failed.onLoad();
+  failed.onMove({ currentTarget: { dataset: { id: 'text-counter', offset: 1 } } });
+  assert.equal(failed.data.ready, false);
+});
+
+test('设置页清理需确认，取消不删除，确认只删目标记录', () => {
+  let confirm = false;
+  const removed = [];
+  const key = 'few-tools:aa-ledger:v1';
+  const page = loadPage('pages/settings/index.js', {
+    getStorageInfoSync: () => ({ keys: removed.length ? [] : [key], currentSize: removed.length ? 0 : 1, limitSize: 10240 }),
+    getStorageSync: () => ({ data: 1 }),
+    getAccountInfoSync: () => ({ miniProgram: { version: '1.2.3', envVersion: 'release' } }),
+    removeStorageSync: (value) => removed.push(value),
+    showModal(options) { options.success({ confirm }); options.complete(); },
+    showToast() {},
+  });
+  page.onLoad();
+  page.onShow();
+  assert.equal(page.data.version, '1.2.3');
+  assert.equal(page.data.storageReady, true);
+  const event = { currentTarget: { dataset: { id: 'aa-ledger' } } };
+  page.onClear(event);
+  assert.equal(removed.length, 0);
+  assert.equal(page.data.busy, false);
+  confirm = true;
+  page.onClear(event);
+  assert.deepEqual(removed, [key]);
+  assert.equal(page.data.records[0].present, false);
+  assert.equal(page.data.busy, false);
+});
+
+test('备案查询页面只使用固定官方地址，网页失败可复制网址', () => {
+  let copied;
+  const page = loadPage('pages/filing/index.js', { setClipboardData: (options) => { copied = options.data; } });
+  assert.equal(page.data.url, 'https://beian.miit.gov.cn/');
+  page.onError();
+  assert.equal(page.data.failed, true);
+  page.onCopy();
+  assert.equal(copied, 'https://beian.miit.gov.cn/');
+});
+test('水印独立使用原尺寸PNG，切换模式清除旧结果且压缩不带水印', async () => {
+  const exports = [];
+  let watermarks = 0;
+  let backgrounds = 0;
+  const context = { save() {}, restore() {}, measureText: () => ({ width: 100 }), strokeText() {}, fillText() { watermarks += 1; }, fillRect() { backgrounds += 1; }, drawImage() {} };
+  const page = loadPage('pages/tools/image-compressor/index.js', {
+    canvasToTempFilePath(options) { exports.push(options); options.success({ tempFilePath: 'result.png' }); },
+    getFileSystemManager: () => ({ getFileInfo: (options) => options.success({ size: 500 }) }),
+  });
+  page.onLoad();
+  page.canvasNode = async () => ({ createImage: () => ({ width: 3000, height: 2000, set src(value) { this.onload(); } }), getContext: () => context });
+  page.originalBytes = 1000;
+  page.setData({ source: 'sample.png', sizeIndex: 0 });
+  page.onMode({ currentTarget: { dataset: { mode: 'watermark' } } });
+  await page.onCompress();
+  assert.equal(exports.length, 0);
+  assert.ok(page.data.error);
+  page.onWatermark({ currentTarget: { dataset: { field: 'watermarkText' } }, detail: { value: '测试' } });
+  await page.onCompress();
+  assert.equal(exports[0].fileType, 'png');
+  assert.equal(exports[0].destWidth, 3000);
+  assert.equal(exports[0].destHeight, 2000);
+  assert.equal(backgrounds, 0);
+  assert.equal(watermarks, 1);
+  page.onMode({ currentTarget: { dataset: { mode: 'compress' } } });
+  assert.equal(page.data.result, '');
+  await page.onCompress();
+  assert.equal(exports[1].fileType, 'jpg');
+  assert.equal(exports[1].destWidth, 800);
+  assert.equal(watermarks, 1);
+  assert.equal(backgrounds, 1);
+});
+test('随机和日期修改输入后清除旧结果，计算错误不展示旧值', () => {
+  const random = loadPage('pages/tools/random-choice/index.js');
+  random.onExample();
+  random.onDecide();
+  assert.equal(random.data.results[0].items.length, 1);
+  random.onInput({ currentTarget: { dataset: { field: 'count' } }, detail: { value: '99' } });
+  assert.equal(random.data.results.length, 0);
+  random.onDecide();
+  assert.ok(random.data.error);
+  const dates = loadPage('pages/tools/date-calculator/index.js');
+  dates.onLoad();
+  dates.setData({ start: '2024-02-28', end: '2024-03-01' });
+  dates.calculate();
+  assert.equal(dates.data.result, '2 天');
+  dates.onMode({ currentTarget: { dataset: { mode: 'shift' } } });
+  dates.onCount({ detail: { value: '' } });
+  assert.equal(dates.data.result, '');
+  assert.ok(dates.data.error);
+});
+
+test('图片处理使用白底和指定尺寸，失败释放忙碌状态且保存失败保留结果', async () => {
+  let exported;
+  let filled = false;
+  let failExport = false;
+  const canvas = {
+    createImage() { return { width: 4000, height: 3000, set src(value) { this.onload(); } }; },
+    getContext: () => ({ fillRect() { filled = true; }, drawImage() {} }),
+  };
+  const page = loadPage('pages/tools/image-compressor/index.js', {
+    canvasToTempFilePath(options) { exported = options; if (failExport) options.fail({ errMsg: 'export failed' }); else options.success({ tempFilePath: 'compressed.jpg' }); },
+    getFileSystemManager: () => ({ getFileInfo: (options) => options.success({ size: 500 }) }),
+    saveImageToPhotosAlbum: (options) => options.fail({ errMsg: 'auth deny' }),
+  });
+  page.canvasNode = async () => canvas;
+  page.originalBytes = 1000;
+  page.setData({ source: 'original.jpg' });
+  await page.onCompress();
+  assert.equal(filled, true);
+  assert.equal(exported.fileType, 'jpg');
+  assert.equal(exported.quality, 0.75);
+  assert.equal(exported.destWidth, 1920);
+  assert.equal(exported.destHeight, 1440);
+  assert.equal(page.data.comparison, '比原图减小 50.0%');
+  await page.onSave();
+  assert.equal(page.data.needPermission, true);
+  assert.equal(page.data.result, 'compressed.jpg');
+  assert.equal(page.data.busy, false);
+  failExport = true;
+  await page.onCompress();
+  assert.equal(page.data.result, '');
+  assert.equal(page.data.busy, false);
+  assert.ok(page.data.error);
+});
+
+test('选图取消保留原图，超限图片被拦截', async () => {
+  let cancel = true;
+  const page = loadPage('pages/tools/image-compressor/index.js', {
+    chooseMedia(options) { if (cancel) options.fail({ errMsg: 'chooseMedia:fail cancel' }); else options.success({ tempFiles: [{ size: 21 * 1024 * 1024 }] }); },
+  });
+  page.setData({ source: 'previous.jpg' });
+  await page.onChoose();
+  assert.equal(page.data.source, 'previous.jpg');
+  assert.equal(page.data.error, '');
+  cancel = false;
+  await page.onChoose();
+  assert.ok(page.data.error.includes('20 MB'));
+  assert.equal(page.data.busy, false);
+});
+test('AA账本写入失败保留表单，恢复和修改删除重算正确', () => {
+  let stored = '';
+  let fail = false;
+  let confirm = false;
+  const api = {
+    getStorageSync: () => structuredClone(stored),
+    setStorageSync(key, value) { if (fail) throw new Error('空间不足'); stored = structuredClone(value); },
+    showModal: (options) => options.success({ confirm }),
+  };
+  const page = loadPage('pages/tools/aa-ledger/index.js', api);
+  page.onLoad();
+  page.setData({ titleInput: '周末', namesInput: '甲，乙，丙' });
+  page.onCreate();
+  page.onAdd({ currentTarget: { dataset: {} } });
+  page.setData({ note: '午餐', amount: '90' });
+  fail = true;
+  page.onSave();
+  assert.equal(page.data.editing, true);
+  assert.equal(page.data.expenses.length, 0);
+  fail = false;
+  page.onSave();
+  assert.equal(page.data.total, '90.00');
+  const other = loadPage('pages/tools/aa-ledger/index.js', api);
+  other.onLoad();
+  assert.equal(other.data.total, '90.00');
+  const event = { currentTarget: { dataset: { id: other.data.expenses[0].id } } };
+  other.onAdd(event);
+  other.setData({ amount: '60' });
+  other.onSave();
+  assert.equal(other.data.total, '60.00');
+  other.onDelete(event);
+  assert.equal(other.data.expenses.length, 1);
+  confirm = true;
+  other.onDelete(event);
+  assert.equal(other.data.total, '0.00');
+});
+function loadDefinition(relativePath, registration, wx = {}) {
+  const filename = path.resolve(__dirname, '../miniprogram', relativePath);
+  let definition;
+  new Script(fs.readFileSync(filename, 'utf8'), { filename }).runInNewContext({
+    [registration](value) {
+      definition = value;
+    },
+    require: createRequire(filename),
+    wx,
+  });
+  return definition;
+}
+
+function loadPage(relativePath, wx) {
+  const page = loadDefinition(relativePath, 'Page', wx);
+  page.data = structuredClone(page.data);
+  page.setData = (value) => Object.assign(page.data, value);
+  return page;
+}
+
+test('卡片选择事件能打开注册工具，失败时给出提示', () => {
+  const navigations = [];
+  const messages = [];
+  const page = loadPage('pages/index/index.js', {
+    navigateTo: (options) => navigations.push(options),
+    showToast: (options) => messages.push(options),
+  });
+  const card = loadDefinition('components/tool-card/index.js', 'Component');
+  card.methods.onTap.call({
+    properties: { tool: page.data.visibleTools.find((tool) => tool.id === 'text-counter') },
+    triggerEvent(name, detail) {
+      assert.equal(name, 'select');
+      page.onToolSelect({ detail });
+    },
+  });
+  assert.equal(navigations.length, 1);
+  assert.equal(navigations[0].url, '/pages/tools/text-counter/index');
+  navigations[0].fail();
+  assert.equal(messages[0].title, '打开失败，请重试');
+  page.onToolSelect({ detail: { id: 'not-registered' } });
+  assert.equal(navigations.length, 1);
+});
+
+test('搜索无结果后可清空并恢复工具列表', () => {
+  const page = loadPage('pages/index/index.js');
+  page.onSearchInput({ detail: { value: '不存在的工具' } });
+  assert.equal(page.data.visibleTools.length, 0);
+  page.onClearSearch();
+  assert.equal(page.data.keyword, '');
+  assert.equal(page.data.visibleTools.length, 6);
+});
+
+test('输入、复制和清空保持文本与统计一致', () => {
+  const copies = [];
+  const messages = [];
+  const page = loadPage('pages/tools/text-counter/index.js', {
+    setClipboardData: (options) => copies.push(options),
+    showToast: (options) => messages.push(options),
+  });
+  page.onTextInput({ detail: { value: 'Hi 中文' } });
+  assert.equal(page.data.text, 'Hi 中文');
+  assert.equal(page.data.stats.characters, 5);
+  page.onCopy();
+  assert.equal(copies[0].data, '字符数：5\n去空白字符数：4\n英文单词：1\n行数：1');
+  copies[0].fail();
+  assert.equal(messages[0].title, '复制失败，请重试');
+  page.onClear();
+  assert.equal(page.data.text, '');
+  assert.equal(page.data.stats.characters, 0);
+  assert.equal(page.data.stats.lines, 0);
+  page.onCopy();
+  assert.equal(copies.length, 1);
+});
+
+test('失效页面回到首页', () => {
+  let destination;
+  const app = loadDefinition('app.js', 'App', {
+    reLaunch(options) {
+      destination = options.url;
+    },
+  });
+  app.onPageNotFound();
+  assert.equal(destination, '/pages/index/index');
+});
+
+test('记分保存失败保留输入，结算后可重新加载历史，历史昵称不随当前修改', () => {
+  let stored = '';
+  let fail = false;
+  const api = {
+    getStorageSync: () => structuredClone(stored),
+    setStorageSync(key, value) {
+      if (fail) throw new Error('存储已满');
+      stored = structuredClone(value);
+    },
+    showToast() {},
+    showModal: (options) => options.success({ confirm: true, content: '新' }),
+  };
+  const page = loadPage('pages/tools/big-two/index.js', api);
+  page.onLoad();
+  page.onOpenRound();
+  ['0', '2', '4', '6'].forEach((value, index) => page.onInput({ currentTarget: { dataset: { index } }, detail: { value } }));
+  fail = true;
+  page.onSaveRound();
+  assert.equal(page.data.rounds.length, 0);
+  assert.equal(page.data.editing, true);
+  fail = false;
+  page.onSaveRound();
+  assert.equal(page.data.rounds.length, 1);
+  assert.deepEqual(Array.from(page.data.rows, (row) => row.score), [12, 4, -4, -12]);
+  page.onPreview();
+  fail = true;
+  page.onArchive();
+  assert.equal(page.data.preview, true);
+  assert.equal(page.data.rounds.length, 1);
+  fail = false;
+  page.onArchive();
+  assert.equal(page.data.history.length, 1);
+  assert.equal(page.data.rounds.length, 0);
+  page.onArchive();
+  assert.equal(page.data.history.length, 1);
+  const restored = loadPage('pages/tools/big-two/index.js', api);
+  restored.onLoad();
+  assert.equal(restored.data.history.length, 1);
+  restored.onEditPlayers();
+  restored.onPlayerInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '新' } });
+  restored.onSavePlayers();
+  assert.equal(restored.data.players[0], '新');
+  assert.equal(restored.data.history[0].rows[0].name, '1');
+});
+
+test('损坏的本地记分记录不会被默认数据覆盖', () => {
+  let writes = 0;
+  const page = loadPage('pages/tools/big-two/index.js', {
+    getStorageSync: () => ({ version: 1, players: [] }),
+    setStorageSync: () => { writes += 1; },
+  });
+  page.onLoad();
+  assert.equal(page.data.blocked, true);
+  assert.equal(writes, 0);
+});
+
+test('历史详情按所选对局显示，关闭及无效入口不写入或删除记录', () => {
+  const { createState, archiveSession } = require('../miniprogram/utils/big-two');
+  let state = archiveSession({ ...createState(), rounds: [[0, 1, 2, 3]] }, 1000);
+  state = archiveSession({ ...state, players: ['甲', '乙', '丙', '丁'], rounds: [[4, 0, 5, 6], [7, 8, 0, 9]] }, 2000);
+  const page = loadPage('pages/tools/big-two/index.js', {
+    getStorageSync: () => structuredClone(state),
+    setStorageSync() { assert.fail('查看详情不应写入记录'); },
+    showModal() { assert.fail('查看详情不应触发删除确认'); },
+  });
+  page.onLoad();
+  page.onDetails({ currentTarget: { dataset: { id: state.history[1].id } } });
+  assert.equal(page.data.detailSession.count, 1);
+  assert.equal(page.data.detailSession.rows[0].avatar, '1');
+  assert.deepEqual(Array.from(page.data.detailSession.rounds[0].counts), [0, 1, 2, 3]);
+  page.onCancel();
+  assert.equal(page.data.detailSession, null);
+  page.onDetails({ currentTarget: { dataset: { id: 'missing' } } });
+  assert.equal(page.data.detailSession, null);
+  page.onDetails({ currentTarget: { dataset: { id: state.history[0].id } } });
+  assert.equal(page.data.detailSession.count, 2);
+  assert.equal(page.data.detailSession.rows[0].avatar, '甲');
+  assert.equal(page.data.history.length, 2);
+});
+
+test('玩家编辑取消和保存失败不改变分数，三人输入保存后关闭弹窗', () => {
+  let fail = false;
+  let hidden = 0;
+  const page = loadPage('pages/tools/big-two/index.js', {
+    getStorageSync: () => '',
+    setStorageSync() { if (fail) throw new Error('空间不足'); },
+    hideKeyboard() { hidden += 1; },
+  });
+  page.onLoad();
+  page.onOpenRound();
+  page.setData({ form: ['2', '', '4', '6'] });
+  page.onSaveRound();
+  assert.equal(page.data.editing, false);
+  assert.deepEqual(Array.from(page.state.rounds[0]), [2, 0, 4, 6]);
+  assert.equal(hidden, 1);
+  page.onEditPlayers();
+  page.onMovePlayer({ currentTarget: { dataset: { index: 0, offset: 1 } } });
+  page.onCancel();
+  assert.equal(page.state.players[0], '1');
+  page.onEditPlayers();
+  page.onMovePlayer({ currentTarget: { dataset: { index: 0, offset: 1 } } });
+  fail = true;
+  page.onSavePlayers();
+  assert.equal(page.data.managing, true);
+  assert.equal(page.state.players[0], '1');
+  assert.deepEqual(Array.from(page.state.rounds[0]), [2, 0, 4, 6]);
+  fail = false;
+  page.onSavePlayers();
+  assert.equal(page.data.managing, false);
+  assert.equal(page.state.players[0], '2');
+  assert.deepEqual(Array.from(page.state.rounds[0]), [0, 2, 4, 6]);
+});
+
+test('撤销与删除遵守取消确认，删除历史不影响当前轮次', () => {
+  let confirm = false;
+  const page = loadPage('pages/tools/big-two/index.js', {
+    getStorageSync: () => '',
+    setStorageSync() {},
+    showToast() {},
+    showModal: (options) => options.success({ confirm }),
+  });
+  page.onLoad();
+  page.setData({ form: ['0', '1', '2', '3'] });
+  page.onSaveRound();
+  page.onUndo();
+  assert.equal(page.data.rounds.length, 1);
+  confirm = true;
+  page.onUndo();
+  assert.equal(page.data.rounds.length, 0);
+  page.setData({ form: ['0', '1', '2', '3'] });
+  page.onSaveRound();
+  page.onArchive();
+  page.setData({ form: ['1', '0', '2', '3'] });
+  page.onSaveRound();
+  const event = { currentTarget: { dataset: { id: page.data.history[0].id } } };
+  confirm = false;
+  page.onDelete(event);
+  assert.equal(page.data.history.length, 1);
+  confirm = true;
+  page.onDelete(event);
+  assert.equal(page.data.history.length, 0);
+  assert.equal(page.data.rounds.length, 1);
+  page.onArchive();
+  page.onDelete({ currentTarget: { dataset: {} } });
+  assert.equal(page.data.history.length, 0);
+});

@@ -1,0 +1,2 @@
+@import "../../styles/tool-form.wxss";
+.filing-text { margin-top: 24rpx; font-size: 28rpx; }

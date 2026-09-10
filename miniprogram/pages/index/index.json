@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "几样工具",
+  "usingComponents": {
+    "tool-card": "/components/tool-card/index"
+  }
+}

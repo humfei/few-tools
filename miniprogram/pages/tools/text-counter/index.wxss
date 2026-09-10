@@ -1,0 +1,14 @@
+.input-panel { margin-top: 8rpx; border-top: 5rpx solid #373b34; }
+.input-panel__heading { display: flex; align-items: center; justify-content: space-between; padding-bottom: 16rpx; border-bottom: 1rpx solid var(--color-border); }
+.text-input { width: 100%; height: 330rpx; margin-top: 24rpx; color: var(--color-text); font-size: 30rpx; line-height: 1.8; }
+.text-input__placeholder { color: #aaa294; }
+.input-panel__footer { margin-top: 20rpx; padding-top: 16rpx; border-top: 1rpx dashed var(--color-border); color: var(--color-muted); font-size: 22rpx; }
+.stats-grid { display: flex; flex-wrap: wrap; margin-top: 28rpx; padding: 16rpx 8rpx; border-top: 1rpx solid #cfc6b6; border-bottom: 1rpx solid #cfc6b6; }
+.stat-card { width: 50%; padding: 20rpx 16rpx; box-sizing: border-box; }
+.stat-card__value { color: #353a32; font-size: 64rpx; font-weight: 500; font-family: Georgia, serif; line-height: 1.15; }
+.stat-card--primary .stat-card__value { color: #b94f2b; }
+.stat-card__label { margin-top: 10rpx; color: #827e74; font-size: 24rpx; }
+.actions { display: flex; gap: 20rpx; margin-top: 28rpx; }
+button.actions__clear { flex: 1; width: 0; }
+button.actions__copy { flex: 2; width: 0; }
+.counting-note { margin-top: 24rpx; font-size: 22rpx; color: #827e74; }
