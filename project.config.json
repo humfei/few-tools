@@ -32,7 +32,11 @@
     "tabSize": 2
   },
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      { "type": "folder", "value": "pages/tools/image-compressor" },
+      { "type": "file", "value": "utils/image-crop.js" },
+      { "type": "file", "value": "utils/image-watermark.js" }
+    ],
     "include": []
   },
   "simulatorPluginLibVersion": {}

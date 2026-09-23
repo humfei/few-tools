@@ -339,7 +339,7 @@ test('搜索无结果后可清空并恢复工具列表', () => {
   assert.equal(page.data.visibleTools.length, 0);
   page.onClearSearch();
   assert.equal(page.data.keyword, '');
-  assert.equal(page.data.visibleTools.length, 6);
+  assert.equal(page.data.visibleTools.length, 5);
 });
 
 test('输入、复制和清空保持文本与统计一致', () => {
