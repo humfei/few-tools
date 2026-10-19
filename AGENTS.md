@@ -6,7 +6,7 @@
 
 ## 项目结构与模块组织
 
-使用微信原生 JavaScript、WXML、WXSS，无第三方运行依赖。`miniprogram/` 为小程序根目录，`project.config.json` 为开发者工具配置。
+前端使用微信原生 JavaScript、WXML、WXSS，无第三方运行依赖。`miniprogram/` 为小程序根目录，`project.config.json` 为开发者工具配置。AA账本云函数在 `cloudfunctions/aaLedger/`，使用官方 `wx-server-sdk`；部署与权限规则见 `cloudfunctions/README.md`。
 
 页面位于 `miniprogram/pages/`，复用组件位于 `components/`，纯业务逻辑位于 `utils/`，主题位于 `styles/theme.wxss`。`config/tools.js` 注册工具入口；新增工具须同步注册 `app.json` 路由。根目录 `tests/` 存放测试，`scripts/` 存放检查脚本。
 
@@ -17,6 +17,7 @@
 - `npm run check`：检查语法、JSON、页面与组件文件及注册路由。
 - `npm test`：执行 Node.js 内置测试。
 - `npm run test:watch`：监听修改并重新测试。
+- `npm run prepare:cloud`：将共用账本校验逻辑同步至云函数；修改 `utils/aa-ledger.js` 后必须执行，部署时在云端安装依赖。
 - 编译、预览和真机调试使用微信开发者工具；个人配置 `project.private.config.json` 不提交。
 
 ## 编码风格与命名

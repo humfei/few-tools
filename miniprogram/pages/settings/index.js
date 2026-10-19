@@ -7,7 +7,7 @@ Page({
   data: {
     appInfo: APP_INFO, version: APP_INFO.version, section: '', error: '', storageReady: false, busy: false,
     records: [], used: '', limit: '', percent: 0, otherCount: 0,
-    networks: tools.map((tool) => ({ id: tool.id, name: tool.name, status: NETWORK_DETAILS[tool.id] ? '本机处理' : '待补充说明', detail: NETWORK_DETAILS[tool.id] || '该工具联网情况尚未说明。' })),
+    networks: tools.map((tool) => ({ id: tool.id, name: tool.name, status: tool.id === 'aa-ledger' ? '云端保存' : NETWORK_DETAILS[tool.id] ? '本机处理' : '待补充说明', detail: NETWORK_DETAILS[tool.id] || '该工具联网情况尚未说明。' })),
   },
   onLoad(options = {}) {
     if (['storage', 'network', 'help', 'privacy'].includes(options.section)) this.setData({ section: options.section });
@@ -34,7 +34,7 @@ Page({
     this.setData({ busy: true });
     wx.showModal({
       title: id === 'all' ? '清空全部工具记录' : `清空${record.name}`,
-      content: id === 'all' ? '将删除 AA账本、锄大地玩家及全部对局记录，并恢复默认工具排序，无法恢复。不会删除手机相册中的图片。需要保留时，请先复制 AA结算结果或截图保存记分明细。' : `将删除${record.detail}，无法恢复。确定继续？`,
+      content: id === 'all' ? '将删除 AA账本旧本地备份、锄大地玩家及全部对局记录，并恢复默认工具排序，无法恢复。不会删除云端账本或撤销分享。不会删除手机相册中的图片。需要保留时，请先复制 AA结算结果或截图保存记分明细。' : `将删除${record.detail}，无法恢复。确定继续？`,
       confirmText: '确认清空', confirmColor: '#a13924',
       success: (response) => {
         if (!response.confirm) return;

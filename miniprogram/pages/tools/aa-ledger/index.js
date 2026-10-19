@@ -1,4 +1,5 @@
 const { STORAGE_KEY, amountToCents, money, createLedger, restoreLedger, summarize, validateExpense, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers, expenseShares } = require('../../../utils/aa-ledger');
+const { request } = require('../../../utils/aa-cloud');
 
 Page({
   data: {
@@ -7,17 +8,82 @@ Page({
     tab: 'expenses', editing: false, editId: '', note: '', amount: '', payer: -1, participants: [], choices: [], paymentDate: '', paymentTime: '', sortMode: 'record',
     settlementMode: 'personal', draftMode: 'personal', familyDraft: [], configuring: false, freeNames: [], freeNamesText: '',
     visibleRows: [], screenshotMode: false, detail: null,
+    loading: false, busy: false, readOnly: false, migration: false, conflict: false, shareToken: '', shareReady: false, cloudReady: false,
   },
-  onLoad() {
+  cloudRequest(action, data) { return request(wx, action, data); },
+  async onLoad(options = {}) {
+    this.options = options;
+    const shared = Object.prototype.hasOwnProperty.call(options, 'share');
+    this.setData({ loading: true, blocked: false, error: '', cloudReady: false, readOnly: shared });
+    if (wx.hideShareMenu) wx.hideShareMenu();
     try {
-      const stored = wx.getStorageSync(STORAGE_KEY);
-      if (stored !== '' && stored !== undefined) {
-        this.ledger = restoreLedger(stored);
+      if (shared) {
+        const snapshot = await this.cloudRequest('viewShare', { token: options.share });
+        this.ledger = restoreLedger(snapshot.ledger);
         this.render();
+        const fields = paymentFields(snapshot.createdAt);
+        this.setData({ tab: 'settlement', shareToken: options.share, snapshotTime: `${fields.paymentDate} ${fields.paymentTime}` });
+        return;
+      }
+      const state = await this.cloudRequest('load');
+      this.revision = state.revision;
+      this.pendingWrite = null;
+      this.ledger = state.ledger ? restoreLedger(state.ledger) : null;
+      if (this.ledger) this.render();
+      else this.setData({ ready: false });
+      this.setData({ cloudReady: true, shareToken: state.shareToken || '', shareReady: false, conflict: false, editing: false, configuring: false, migration: false });
+      // 云端已有账本或已清空过时，绝不以旧本地数据覆盖。
+      if (!this.ledger && state.revision === 0) {
+        const local = wx.getStorageSync(STORAGE_KEY);
+        if (local !== '' && local !== undefined) {
+          this.legacyLedger = restoreLedger(local);
+          this.setData({ migration: true, legacyTitle: this.legacyLedger.title });
+        }
       }
     } catch (error) {
-      this.setData({ blocked: true, error: '无法读取本地账本，原记录未被覆盖。请检查存储后重新进入。' });
-    }
+      this.setData({ blocked: true, error: error.message || '账本读取失败，原记录未被覆盖' });
+    } finally { this.setData({ loading: false }); }
+  },
+  onRetry() { return this.onLoad(this.options); },
+  async onMigrate() {
+    if (!this.legacyLedger || !this.data.migration) return;
+    if (await this.commit(this.legacyLedger)) this.setData({ migration: false });
+  },
+  onSkipMigration() { this.setData({ migration: false }); },
+  onImportBackup() {
+    if (this.data.readOnly || this.data.busy || !this.data.cloudReady || this.data.ready) return;
+    try {
+      const local = wx.getStorageSync(STORAGE_KEY);
+      if (local === '' || local === undefined) { this.setData({ error: '当前设备没有旧版账本备份' }); return; }
+      this.legacyLedger = restoreLedger(local);
+      this.setData({ migration: true, legacyTitle: this.legacyLedger.title, error: '' });
+    } catch (error) { this.setData({ error: '本地备份读取失败，原记录未被覆盖' }); }
+  },
+  onReloadCloud() {
+    wx.showModal({ title: '重新加载云端账本', content: '将丢弃当前未保存的输入，读取云端最新记录。', success: (result) => { if (result.confirm) this.onRetry(); } });
+  },
+  onOwnLedger() { wx.reLaunch({ url: '/pages/tools/aa-ledger/index' }); },
+  async onPrepareShare() {
+    if (this.data.busy || this.data.readOnly || !this.data.cloudReady) return;
+    this.setData({ busy: true, error: '' });
+    try {
+      const result = await this.cloudRequest('share', { revision: this.revision });
+      this.setData({ shareToken: result.shareToken, shareReady: true });
+    } catch (error) { this.setData({ error: error.message, conflict: error.code === 'CONFLICT' }); }
+    finally { this.setData({ busy: false }); }
+  },
+  async onRevokeShare() {
+    if (this.data.busy || this.data.readOnly) return;
+    this.setData({ busy: true, error: '' });
+    try {
+      await this.cloudRequest('revoke', { revision: this.revision });
+      this.setData({ shareToken: '', shareReady: false });
+    } catch (error) { this.setData({ error: error.message }); }
+    finally { this.setData({ busy: false }); }
+  },
+  onShareAppMessage() {
+    if (!this.data.shareToken || !this.data.shareReady) return { title: '几样工具，刚好够用', path: '/pages/index/index' };
+    return { title: `${this.data.title} · 结算单`, path: `/pages/tools/aa-ledger/index?share=${encodeURIComponent(this.data.shareToken)}` };
   },
   onField(event) {
     const field = event.currentTarget.dataset.field;
@@ -27,26 +93,32 @@ Page({
       this.setData({ familyDraft: event.detail.value.split(/[,，、\n]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name, family: (previous.find((item) => item.name === name) || {}).family || '', free: !!(previous.find((item) => item.name === name) || {}).free })) });
     }
   },
-  commit(ledger) {
-    try { summarize(ledger); } catch (error) { this.setData({ error: error.message }); return false; }
+  async commit(ledger) {
+    if (this.data.readOnly || this.data.busy || !this.data.cloudReady || this.data.conflict) return false;
+    try { if (ledger) summarize(ledger); } catch (error) { this.setData({ error: error.message }); return false; }
+    const serialized = JSON.stringify(ledger);
+    if (!this.pendingWrite || this.pendingWrite.serialized !== serialized) this.pendingWrite = { serialized, requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` };
+    this.setData({ busy: true, error: '' });
     try {
-      wx.setStorageSync(STORAGE_KEY, ledger);
-      this.ledger = ledger;
-      this.render();
-      this.setData({ error: '' });
+      const state = await this.cloudRequest('save', { ledger, revision: this.revision, requestId: this.pendingWrite.requestId });
+      this.revision = state.revision;
+      this.pendingWrite = null;
+      this.ledger = state.ledger;
+      if (this.ledger) this.render();
+      this.setData({ error: '', shareToken: state.shareToken || '', shareReady: false });
       return true;
     } catch (error) {
-      this.setData({ error: '保存失败，请检查存储空间后重试。原账本和当前输入已保留。' });
+      this.setData({ error: error.message || '云端保存失败，当前输入已保留', conflict: error.code === 'CONFLICT' });
       return false;
-    }
+    } finally { this.setData({ busy: false }); }
   },
-  onCreate() {
+  async onCreate() {
     try {
       const names = this.data.namesInput.split(/[,，、\n]/);
       let ledger = createLedger(this.data.titleInput, names);
       if (this.data.draftMode === 'family') ledger = configureSettlement(ledger, 'family', ledger.members.map((name) => (this.data.familyDraft.find((item) => item.name === name) || {}).family || ''));
       ledger = configureFreeMembers(ledger, ledger.members.map((name, index) => this.data.familyDraft.some((item) => item.name === name && item.free) ? index : -1).filter((index) => index >= 0));
-      this.commit(ledger);
+      await this.commit(ledger);
     } catch (error) { this.setData({ error: error.message }); }
   },
   render() {
@@ -87,6 +159,7 @@ Page({
     this.setData({ detail: { title: `${row.name} · 分摊明细`, subtitle: `垫付 ¥${row.paid} / 分摊 ¥${row.share}`, expenses } });
   },
   onConfigure() {
+    if (this.data.readOnly || this.data.busy) return;
     this.setData({ configuring: true, draftMode: this.ledger.settlementMode || 'personal', familyDraft: this.ledger.members.map((name, index) => ({ name, family: this.ledger.familyNames ? this.ledger.familyNames[index] : '', free: (this.ledger.freeMembers || []).includes(index) })), error: '' });
   },
   onDraftMode(event) {
@@ -103,12 +176,12 @@ Page({
     draft[index].family = event.detail.value;
     this.setData({ familyDraft: draft });
   },
-  onSaveConfiguration() {
+  async onSaveConfiguration() {
     try {
       const names = this.data.draftMode === 'family' ? this.data.familyDraft.map((item) => item.family) : this.ledger.familyNames;
       const configured = configureSettlement(this.ledger, this.data.draftMode, names);
       const next = configureFreeMembers(configured, this.data.familyDraft.map((item, index) => item.free ? index : -1).filter((index) => index >= 0));
-      if (this.commit(next)) this.setData({ configuring: false });
+      if (await this.commit(next)) this.setData({ configuring: false });
     } catch (error) { this.setData({ error: error.message }); }
   },
   onCancelConfiguration() { this.setData({ configuring: false, error: '' }); },
@@ -119,6 +192,8 @@ Page({
     this.render();
   },
   onAdd(event) {
+    if (this.data.readOnly || this.data.busy) return;
+    this.newExpenseId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const id = event.currentTarget.dataset.id;
     const expense = this.ledger.expenses.find((item) => item.id === id);
     const participants = expense ? expense.participants.slice() : this.ledger.members.map((name, index) => index);
@@ -131,32 +206,32 @@ Page({
     this.setData({ participants, choices: this.ledger.members.map((name, index) => ({ name, index, checked: participants.includes(index), free: (this.ledger.freeMembers || []).includes(index) })) });
   },
   onCancel() { this.setData({ editing: false, error: '' }); },
-  onSave() {
+  async onSave() {
     try {
       if (!this.data.editId && this.ledger.expenses.length >= 1000) throw new Error('单个账本最多记录 1000 笔');
       if (this.data.payer < 0) throw new Error('请选择垫付人');
       const previous = this.ledger.expenses.find((item) => item.id === this.data.editId);
       const keepUnknown = previous && previous.paidAt === undefined && !this.data.paymentDate && !this.data.paymentTime;
       const payment = keepUnknown ? {} : { paidAt: parsePaymentTime(this.data.paymentDate, this.data.paymentTime) };
-      const expense = validateExpense({ ...payment, id: this.data.editId || `${Date.now()}-${Math.random().toString(36).slice(2)}`, note: this.data.note.trim(), cents: amountToCents(this.data.amount), payer: this.data.payer, participants: this.data.participants.slice() }, this.ledger.members.length);
+      const expense = validateExpense({ ...payment, id: this.data.editId || this.newExpenseId, note: this.data.note.trim(), cents: amountToCents(this.data.amount), payer: this.data.payer, participants: this.data.participants.slice() }, this.ledger.members.length);
       const expenses = this.data.editId ? this.ledger.expenses.map((item) => item.id === expense.id ? expense : item) : [...this.ledger.expenses, expense];
-      if (this.commit({ ...this.ledger, expenses })) this.setData({ editing: false });
+      if (await this.commit({ ...this.ledger, expenses })) this.setData({ editing: false });
     } catch (error) { this.setData({ error: error.message }); }
   },
   onDelete(event) {
+    if (this.data.readOnly || this.data.busy) return;
     const id = event.currentTarget.dataset.id;
-    wx.showModal({ title: '删除这笔支出', content: '删除后会重新计算分摊和转账方案。', success: (result) => {
-      if (result.confirm) this.commit({ ...this.ledger, expenses: this.ledger.expenses.filter((item) => item.id !== id) });
+    return wx.showModal({ title: '删除这笔支出', content: '删除后会重新计算分摊和转账方案。', success: async (result) => {
+      if (result.confirm) await this.commit({ ...this.ledger, expenses: this.ledger.expenses.filter((item) => item.id !== id) });
     } });
   },
   onReset() {
-    wx.showModal({ title: '重新建账', content: '将清空本机当前账本，无法恢复。建议先复制结算结果。', success: (result) => {
+    if (this.data.readOnly || this.data.busy) return;
+    wx.showModal({ title: '重新建账', content: '将清空当前账号的云端账本并撤销分享，无法恢复。旧本地迁移备份不受影响。建议先复制结算结果。', success: async (result) => {
       if (!result.confirm) return;
-      try {
-        wx.setStorageSync(STORAGE_KEY, '');
-        this.ledger = null;
+      if (await this.commit(null)) {
         this.setData({ ready: false, titleInput: '', namesInput: '', editing: false, error: '', tab: 'expenses', configuring: false, settlementMode: 'personal', draftMode: 'personal', familyDraft: [], freeNames: [] });
-      } catch (error) { this.setData({ error: '清空失败，原账本已保留' }); }
+      }
     } });
   },
   onCopy() {

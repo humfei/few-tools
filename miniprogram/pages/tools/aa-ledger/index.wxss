@@ -88,3 +88,6 @@ button.screenshot-exit { margin: 24rpx auto; }
 .detail-person { display: flex; justify-content: space-between; gap: 20rpx; padding: 12rpx 0; font-size: 25rpx; }
 .detail-person > view { min-width: 0; overflow-wrap: anywhere; }
 .detail-person > text { flex-shrink: 0; }
+.cloud-banner { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-bottom: 24rpx; color: #71604a; font-size: 23rpx; }
+.share-area { margin-top: 28rpx; padding: 24rpx; background: #f2ecdf; border-radius: 10rpx; }
+.cloud-busy { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: rgba(244, 241, 235, 0.85); color: #71604a; font-size: 28rpx; }

@@ -40,6 +40,7 @@ function checkProject() {
     ...listFiles(sourceRoot),
     ...listFiles(path.join(root, 'scripts')),
     ...listFiles(path.join(root, 'tests')),
+    ...listFiles(path.join(root, 'cloudfunctions')).filter((filename) => !filename.includes(`${path.sep}node_modules${path.sep}`)),
     ...['package.json', 'project.config.json', 'README.md', 'AGENTS.md'].map((name) => path.join(root, name)),
   ];
 

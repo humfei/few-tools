@@ -14,19 +14,25 @@
 </template>
 <view class="page-shell">
   <view class="error" wx:if="{{error}}">{{error}}</view>
-  <block wx:if="{{!blocked}}">
-    <view class="surface setup" wx:if="{{!ready}}">
+  <view class="helper-text" wx:if="{{loading}}">正在读取云端账本…</view>
+  <button class="button button-secondary" wx:if="{{blocked && !loading}}" bindtap="onRetry">重新加载</button>
+  <button class="button button-secondary" wx:if="{{conflict}}" bindtap="onReloadCloud">重新加载云端账本</button>
+  <view class="cloud-banner" wx:if="{{!loading && !blocked && !screenshotMode}}"><text>{{readOnly ? '只读结算单 · ' + snapshotTime : '云端账本 · 仅自己可修改'}}</text><button class="text-button" wx:if="{{!readOnly}}" bindtap="onReloadCloud">刷新</button></view>
+  <view class="surface setup" wx:if="{{migration && !blocked && !loading}}"><view class="section-heading">发现旧本地账本</view><view class="family-note">{{legacyTitle}}<view>迁移后使用云端保存，原本地记录保留作备份。只会迁移到当前微信账号的空账本。</view></view><button class="button button-primary wide" bindtap="onMigrate">迁移到云端</button><button class="text-button" bindtap="onSkipMigration">保留旧记录，创建新账本</button></view>
+  <block wx:if="{{!blocked && !loading}}">
+    <view class="surface setup" wx:if="{{!ready && !migration}}">
       <view class="eyebrow">AA / 共同开销</view><view class="setup-title">一起花，分清楚。</view>
       <view class="helper-text">记录共同开销，算清垫付与分摊。</view>
+      <button class="text-button" bindtap="onImportBackup">导入本地备份</button>
       <view class="field-label">账本名称</view><input class="field" maxlength="24" value="{{titleInput}}" data-field="titleInput" bindinput="onField" placeholder="例如：周末露营" />
       <view class="field-label">成员名单</view><textarea class="field names" maxlength="260" value="{{namesInput}}" data-field="namesInput" bindinput="onField" placeholder="例如：小明，小林，小周" />
       <view class="helper-text">2–20 人，用逗号或换行分隔；建账后成员固定。</view>
       <template is="family-settings" data="{{draftMode, familyDraft}}" /><button class="button button-primary wide" bindtap="onCreate">创建账本</button>
     </view>
-    <block wx:else>
-      <view class="ledger-heading" wx:if="{{!screenshotMode}}"><view><view class="eyebrow">{{members.length}} 人 · {{expenses.length}} 笔</view><view class="ledger-title">{{title}}</view></view><button class="text-button" bindtap="onReset">重新建账</button></view>
+    <block wx:elif="{{ready}}">
+      <view class="ledger-heading" wx:if="{{!screenshotMode}}"><view><view class="eyebrow">{{members.length}} 人 · {{expenses.length}} 笔</view><view class="ledger-title">{{title}}</view></view><button class="text-button" wx:if="{{!readOnly}}" bindtap="onReset">重新建账</button></view>
       <view class="total" wx:if="{{!screenshotMode}}"><text class="helper-text">共同支出</text><view class="total-number"><text class="currency">¥</text>{{total}}</view></view>
-      <view class="settlement-mode" wx:if="{{!editing && !configuring && !screenshotMode}}"><text>{{settlementMode === 'family' ? '按家庭 AA · 成员费用汇总到家庭' : '按个人 AA'}}</text><button class="text-button" bindtap="onConfigure">设置 AA 方式</button></view><view class="surface editor" wx:if="{{configuring}}"><view class="section-heading">设置 AA 方式</view><template is="family-settings" data="{{draftMode, familyDraft}}" /><view class="family-note">保存后会按新方式和受邀成员设置重新汇总当前账本的全部支出，原有支出与参与成员不变。</view><view class="actions"><button class="button button-secondary" bindtap="onCancelConfiguration">取消</button><button class="button button-primary" bindtap="onSaveConfiguration">保存设置</button></view></view><block wx:elif="{{editing}}">
+      <view class="settlement-mode" wx:if="{{!readOnly && !editing && !configuring && !screenshotMode}}"><text>{{settlementMode === 'family' ? '按家庭 AA · 成员费用汇总到家庭' : '按个人 AA'}}</text><button class="text-button" bindtap="onConfigure">设置 AA 方式</button></view><view class="surface editor" wx:if="{{configuring}}"><view class="section-heading">设置 AA 方式</view><template is="family-settings" data="{{draftMode, familyDraft}}" /><view class="family-note">保存后会按新方式和受邀成员设置重新汇总当前账本的全部支出，原有支出与参与成员不变。</view><view class="actions"><button class="button button-secondary" bindtap="onCancelConfiguration">取消</button><button class="button button-primary" bindtap="onSaveConfiguration">保存设置</button></view></view><block wx:elif="{{editing}}">
         <view class="surface editor"><view class="section-heading">{{editId ? '修改支出' : '记一笔'}}</view>
           <view class="field-label">支出事项</view><input class="field" maxlength="40" value="{{note}}" data-field="note" bindinput="onField" placeholder="例如：晚餐" />
           <view class="field-label">金额（元）</view><input class="field amount-input" type="digit" maxlength="10" value="{{amount}}" data-field="amount" bindinput="onField" placeholder="0.00" />
@@ -39,8 +45,8 @@
         <view class="free-summary" wx:if="{{freeNames.length && !screenshotMode}}">受邀成员：{{freeNamesText}}<view class="helper-text">仅由各笔项目中其余非受邀成员承担费用。</view></view><view class="tabs" wx:if="{{!screenshotMode}}"><button class="text-button {{tab === 'expenses' ? 'active' : ''}}" data-tab="expenses" bindtap="onTab">支出明细</button><button class="text-button {{tab === 'settlement' ? 'active' : ''}}" data-tab="settlement" bindtap="onTab">分摊结算</button></view>
         <block wx:if="{{tab === 'expenses'}}">
           <radio-group class="sort-options" bindchange="onSort"><label><radio value="record" checked="{{sortMode === 'record'}}" color="#b94f2b" />记录顺序</label><label><radio value="timeline" checked="{{sortMode === 'timeline'}}" color="#b94f2b" />时间线</label></radio-group><view class="sort-hint">{{sortMode === 'record' ? '后记录的在前，修改不改变记录位置' : '按付款时间从新到旧，未记录时间的排在最后'}}</view><view class="empty" wx:if="{{!expenses.length}}">还没有支出，先记下第一笔。</view>
-          <view class="surface expense" wx:for="{{expenses}}" wx:key="id"><view class="expense-top"><text class="expense-note">{{item.note}}</text><text class="expense-money">¥{{item.amount}}</text></view><view class="helper-text">{{item.payerName}} 垫付 · {{item.participants.length}} 人参与 · {{item.payingCount}} 人分摊</view><view class="people-text">{{item.people}}</view><view class="payment-label">{{item.paymentLabel}}</view><view class="expense-actions"><button class="text-button" data-id="{{item.id}}" bindtap="onExpenseDetail">分摊明细</button><button class="text-button" data-id="{{item.id}}" bindtap="onAdd">修改</button><button class="text-button" data-id="{{item.id}}" bindtap="onDelete">删除</button></view></view>
-          <button class="button button-primary wide add-expense" bindtap="onAdd">＋ 记一笔</button>
+          <view class="surface expense" wx:for="{{expenses}}" wx:key="id"><view class="expense-top"><text class="expense-note">{{item.note}}</text><text class="expense-money">¥{{item.amount}}</text></view><view class="helper-text">{{item.payerName}} 垫付 · {{item.participants.length}} 人参与 · {{item.payingCount}} 人分摊</view><view class="people-text">{{item.people}}</view><view class="payment-label">{{item.paymentLabel}}</view><view class="expense-actions"><button class="text-button" data-id="{{item.id}}" bindtap="onExpenseDetail">分摊明细</button><button class="text-button" wx:if="{{!readOnly}}" data-id="{{item.id}}" bindtap="onAdd">修改</button><button class="text-button" wx:if="{{!readOnly}}" data-id="{{item.id}}" bindtap="onDelete">删除</button></view></view>
+          <button wx:if="{{!readOnly}}" class="button button-primary wide add-expense" bindtap="onAdd">＋ 记一笔</button>
         </block>
         <block wx:else>
           <view class="receipt">
@@ -61,11 +67,19 @@
           </view>
           <view class="actions" wx:if="{{!screenshotMode}}"><button class="button button-secondary" bindtap="onScreenshot">截图模式</button><button class="button button-primary" bindtap="onCopy">复制结果</button></view>
           <button wx:else class="text-button screenshot-exit" bindtap="onScreenshot">退出截图模式</button>
+          <view wx:if="{{!readOnly && !screenshotMode}}" class="share-area">
+            <view class="helper-text">分享当时的结算快照，含姓名、支出和分摊明细。持有链接的人可查看，但不能修改。更新账本后重新生成会让旧链接失效。</view>
+            <button wx:if="{{!shareReady}}" class="button button-secondary wide" disabled="{{busy || !expenses.length}}" bindtap="onPrepareShare">生成分享结算单</button>
+            <button wx:else class="button button-primary wide" open-type="share">分享给微信好友</button>
+            <button wx:if="{{shareToken}}" class="text-button" bindtap="onRevokeShare">撤销分享链接</button>
+          </view>
         </block>
       </block>
     </block>
-    <view class="footnote" wx:if="{{!screenshotMode}}">以人民币元记账，等额分摊精确到分；余下的分按成员名单顺序分配。受邀成员参与但不承担费用，该笔总费用由同项目其他非受邀成员分摊。家庭 AA 将成员垫付与分摊汇总到所属家庭。仅保存当前账本于本机，不同步、不发起付款。清理小程序数据会丢失记录。</view>
+    <view class="footnote" wx:if="{{!screenshotMode}}">以人民币元记账，等额分摊精确到分；余下的分按成员名单顺序分配。受邀成员参与但不承担费用，该笔总费用由同项目其他非受邀成员分摊。家庭 AA 将成员垫付与分摊汇总到所属家庭。账本联网保存至当前微信账号的云端空间，不发起付款。分享结算单包含姓名、支出及分摊明细，持有链接者可查看；修改账本不会自动更新已分享快照。</view>
   </block>
+  <button class="button button-secondary wide" wx:if="{{readOnly && !screenshotMode}}" bindtap="onOwnLedger">打开我的账本</button>
+  <view class="cloud-busy" wx:if="{{busy}}" catchtouchmove="onPreventMove">正在同步云端，请稍候…</view>
   <view class="detail-mask" wx:if="{{detail}}" bindtap="onCloseDetail" catchtouchmove="onPreventMove">
     <view class="detail-panel" catchtap="onPreventMove">
       <view class="detail-heading"><view>{{detail.title}}</view><button class="text-button" bindtap="onCloseDetail" aria-label="关闭分摊明细">关闭</button></view>
