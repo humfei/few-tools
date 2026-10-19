@@ -91,3 +91,20 @@ button.screenshot-exit { margin: 24rpx auto; }
 .cloud-banner { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-bottom: 24rpx; color: #71604a; font-size: 23rpx; }
 .share-area { margin-top: 28rpx; padding: 24rpx; background: #f2ecdf; border-radius: 10rpx; }
 .cloud-busy { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: rgba(244, 241, 235, 0.85); color: #71604a; font-size: 28rpx; }
+.family-toolbar, .family-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.family-toolbar { margin: 20rpx 0 8rpx; font-size: 27rpx; font-weight: 600; }
+.family-board { height: 520rpx; margin: 20rpx 0 12rpx; border: 1rpx solid #e2dacc; border-radius: 14rpx; background: #f4efe5; }
+.family-drop { margin: 16rpx; padding: 18rpx; min-height: 120rpx; box-sizing: border-box; border: 2rpx solid transparent; border-left: 7rpx solid; border-radius: 10rpx; background: #fffdf7; }
+.family-drop-active { border-top-color: #9b8b70; border-right-color: #9b8b70; border-bottom-color: #9b8b70; background: #eae2d3; }
+.family-group-heading { font-size: 26rpx; font-weight: 500; margin-bottom: 14rpx; }
+.family-group-heading > view { min-width: 0; overflow-wrap: anywhere; }
+.family-group-heading button { padding: 0; font-size: 22rpx; }
+.family-dot { display: inline-block; width: 15rpx; height: 15rpx; border-radius: 50%; margin-right: 8rpx; vertical-align: middle; }
+.group-count { margin-left: 14rpx; color: #8b8070; font-size: 21rpx; font-weight: normal; }
+.family-members { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.family-chip { display: flex; align-items: center; gap: 8rpx; max-width: 100%; padding: 14rpx 16rpx 14rpx 10rpx; border: 1rpx solid #e2dacc; background: #f8f4ec; border-radius: 9rpx; font-size: 25rpx; box-sizing: border-box; }
+.family-chip > text { overflow-wrap: anywhere; min-width: 0; }
+.grip { color: #9a8f7e; flex-shrink: 0; }
+.family-chip-dragging { opacity: 0.35; }
+.family-drop-hint { padding: 14rpx 0; color: #9b8f7d; font-size: 23rpx; }
+.family-drag-ghost { position: fixed; z-index: 250; pointer-events: none; transform: translate(-50%, -120%); max-width: 65vw; padding: 16rpx 24rpx; background: #373b34; color: #fffdf7; border-radius: 10rpx; box-shadow: 0 8rpx 24rpx rgba(35, 33, 27, 0.2); font-size: 27rpx; overflow-wrap: anywhere; }

@@ -6,6 +6,49 @@ const { createRequire } = require('node:module');
 const { Script } = require('node:vm');
 
 // 仅模拟平台接口以验证页面逻辑；不替代微信开发者工具和真机测试。
+test('家庭不用命名即可建账，拖动到新组保留受邀设置，取消编辑不改云端', async () => {
+  let stored;
+  const board = { left: 0, right: 400, top: 0, bottom: 600 };
+  const rects = [
+    { left: 10, right: 390, top: 10, bottom: 130, dataset: { family: '家庭1' } },
+    { left: 10, right: 390, top: 150, bottom: 270, dataset: { family: '家庭2' } },
+  ];
+  const page = loadPage('pages/tools/aa-ledger/index.js', {
+    setStorageSync(key, value) { stored = structuredClone(value); },
+    createSelectorQuery() { return { select() { return this; }, selectAll() { return this; }, boundingClientRect() { return this; }, fields() { return this; }, exec(callback) { callback([board, rects]); } }; },
+  });
+  page.setData({ titleInput: '出游' });
+  page.onField({ currentTarget: { dataset: { field: 'namesInput' } }, detail: { value: '甲，乙，长辈' } });
+  page.onDraftMode({ detail: { value: 'family' } });
+  page.onFreeMembers({ detail: { value: ['2'] } });
+  page.onAddFamily();
+  page.onDragStart({ currentTarget: { dataset: { index: 1 } }, touches: [{ clientX: 70, clientY: 70 }] });
+  page.onDragMove({ touches: [{ clientX: 80, clientY: 200 }] });
+  assert.equal(page.data.dragTarget, '家庭2');
+  page.onDragEnd();
+  assert.equal(page.data.familyDraft[1].family, '家庭2');
+  assert.equal(page.data.dragIndex, -1);
+  await page.onCreate();
+  assert.deepEqual(stored.familyNames, ['家庭1', '家庭2', '家庭1']);
+  assert.deepEqual(stored.freeMembers, [2]);
+  page.onConfigure();
+  page.moveToFamily(0, '家庭2');
+  page.onCancelConfiguration();
+  assert.equal(stored.familyNames[0], '家庭1');
+  page.onConfigure();
+  assert.equal(page.data.familyDraft[0].family, '家庭1');
+  page.onDragStart({ currentTarget: { dataset: { index: 0 } }, touches: [{ clientX: 70, clientY: 70 }] });
+  page.onDragMove({ touches: [{ clientX: 80, clientY: 200 }] });
+  page.onDragCancel();
+  assert.equal(page.data.familyDraft[0].family, '家庭1');
+  page.onDragStart({ currentTarget: { dataset: { index: 0 } }, touches: [{ clientX: 70, clientY: 70 }] });
+  page.onDragMove({ touches: [{ clientX: 80, clientY: 590 }] });
+  assert.equal(page.data.groupScrollTop, 18);
+  page.onHide();
+  assert.equal(page.dragScrollTimer, null);
+  assert.equal(page.data.dragIndex, -1);
+});
+
 test('结算隐藏双零项但保留已平项，明细含受邀成员且家庭汇总可追溯', async () => {
   const stored = { version: 1, title: '出游', members: ['甲', '乙', '丙', '丁'], settlementMode: 'family', familyNames: ['甲家', '乙家', '丙家', '甲家'], freeMembers: [2], expenses: [
     { id: '1', note: '餐费', cents: 100, payer: 0, participants: [0, 1, 2, 3] },
@@ -114,8 +157,7 @@ test('已有AA账本切换家庭结算可取消，保存失败保留原模式，
   assert.equal(page.data.settlementMode, 'personal');
   page.onConfigure();
   page.onDraftMode({ detail: { value: 'family' } });
-  await page.onSaveConfiguration();
-  assert.ok(page.data.error);
+  assert.equal(page.data.familyDraft[0].family, '家庭1');
   ['甲家', '甲家', '丙家'].forEach((value, index) => page.onFamilyInput({ currentTarget: { dataset: { index } }, detail: { value } }));
   fail = true;
   await page.onSaveConfiguration();
@@ -414,6 +456,7 @@ function loadDefinition(relativePath, registration, wx = {}) {
       definition = value;
     },
     require: createRequire(filename),
+    setTimeout, clearTimeout,
     wx,
   });
   return definition;

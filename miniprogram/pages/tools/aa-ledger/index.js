@@ -1,5 +1,6 @@
 const { STORAGE_KEY, amountToCents, money, createLedger, restoreLedger, summarize, validateExpense, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers, expenseShares } = require('../../../utils/aa-ledger');
 const { request } = require('../../../utils/aa-cloud');
+const { buildGroups, nextGroupName, assignGroup, hitGroup } = require('../../../utils/family-groups');
 
 Page({
   data: {
@@ -8,6 +9,7 @@ Page({
     tab: 'expenses', editing: false, editId: '', note: '', amount: '', payer: -1, participants: [], choices: [], paymentDate: '', paymentTime: '', sortMode: 'record',
     settlementMode: 'personal', draftMode: 'personal', familyDraft: [], configuring: false, freeNames: [], freeNamesText: '',
     visibleRows: [], screenshotMode: false, detail: null,
+    familyGroups: [], dragIndex: -1, dragName: '', dragTarget: '', dragX: 0, dragY: 0, groupScrollTop: 0,
     loading: false, busy: false, readOnly: false, migration: false, conflict: false, shareToken: '', shareReady: false, cloudReady: false,
   },
   cloudRequest(action, data) { return request(wx, action, data); },
@@ -91,6 +93,7 @@ Page({
     if (field === 'namesInput') {
       const previous = this.data.familyDraft;
       this.setData({ familyDraft: event.detail.value.split(/[,，、\n]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name, family: (previous.find((item) => item.name === name) || {}).family || '', free: !!(previous.find((item) => item.name === name) || {}).free })) });
+      if (this.data.draftMode === 'family') this.refreshGroups();
     }
   },
   async commit(ledger) {
@@ -124,7 +127,9 @@ Page({
   render() {
     const ledger = this.ledger;
     const result = summarize(ledger);
-    const rows = result.accounts.map((member, index) => ({ index, name: member.name, people: member.people ? member.people.join('、') : '', paid: money(member.paid), share: money(member.share), balance: money(Math.abs(member.balance)), label: member.balance > 0 ? '应收' : member.balance < 0 ? '应付' : '已平', positive: member.balance > 0, visible: member.paid !== 0 || member.share !== 0 }));
+    const colors = buildGroups(ledger.members.map((name, index) => ({ name, family: ledger.familyNames ? ledger.familyNames[index] : '' })));
+    const colorOf = (name) => ledger.settlementMode === 'family' ? (colors.find((group) => group.name === name) || {}).color || '' : '';
+    const rows = result.accounts.map((member, index) => ({ index, name: member.name, color: colorOf(member.name), people: member.people ? member.people.join('、') : '', paid: money(member.paid), share: money(member.share), balance: money(Math.abs(member.balance)), label: member.balance > 0 ? '应收' : member.balance < 0 ? '应付' : '已平', positive: member.balance > 0, visible: member.paid !== 0 || member.share !== 0 }));
     this.setData({
       ready: true, title: ledger.title, members: ledger.members, total: money(result.total), settlementMode: ledger.settlementMode || 'personal',
       freeNames: (ledger.freeMembers || []).map((index) => ledger.members[index]),
@@ -135,7 +140,7 @@ Page({
         return { ...expense, payingCount: expense.participants.filter((index) => !free.includes(index)).length, paymentLabel: fields ? `${fields.paymentDate} ${fields.paymentTime}` : '未记录付款时间', amount: money(expense.cents), payerName: ledger.members[expense.payer], people: expense.participants.map((index) => ledger.members[index] + (free.includes(index) ? '（受邀）' : '')).join('、') };
       }),
       rows, visibleRows: rows.filter((row) => row.visible), detail: null,
-      transfers: result.transfers.map((transfer) => ({ from: result.accounts[transfer.from].name, to: result.accounts[transfer.to].name, amount: money(transfer.cents) })),
+      transfers: result.transfers.map((transfer) => ({ from: result.accounts[transfer.from].name, to: result.accounts[transfer.to].name, fromColor: colorOf(result.accounts[transfer.from].name), toColor: colorOf(result.accounts[transfer.to].name), amount: money(transfer.cents) })),
     });
   },
   onScreenshot() { this.setData({ screenshotMode: !this.data.screenshotMode, detail: null }); },
@@ -160,14 +165,19 @@ Page({
   },
   onConfigure() {
     if (this.data.readOnly || this.data.busy) return;
-    this.setData({ configuring: true, draftMode: this.ledger.settlementMode || 'personal', familyDraft: this.ledger.members.map((name, index) => ({ name, family: this.ledger.familyNames ? this.ledger.familyNames[index] : '', free: (this.ledger.freeMembers || []).includes(index) })), error: '' });
+    this.actualGroupScroll = 0;
+    this.setData({ configuring: true, familyGroups: [], groupScrollTop: 0, draftMode: this.ledger.settlementMode || 'personal', familyDraft: this.ledger.members.map((name, index) => ({ name, family: this.ledger.familyNames ? this.ledger.familyNames[index] : '', free: (this.ledger.freeMembers || []).includes(index) })), error: '' });
+    this.refreshGroups();
   },
   onDraftMode(event) {
+    this.onDragCancel();
     if (['personal', 'family'].includes(event.detail.value)) this.setData({ draftMode: event.detail.value, error: '' });
+    if (this.data.draftMode === 'family') this.refreshGroups();
   },
   onFreeMembers(event) {
     const selected = event.detail.value.map(Number);
     this.setData({ familyDraft: this.data.familyDraft.map((item, index) => ({ ...item, free: selected.includes(index) })), error: '' });
+    if (this.data.draftMode === 'family') this.refreshGroups();
   },
   onFamilyInput(event) {
     const index = Number(event.currentTarget.dataset.index);
@@ -175,7 +185,107 @@ Page({
     if (!draft[index]) return;
     draft[index].family = event.detail.value;
     this.setData({ familyDraft: draft });
+    this.refreshGroups();
   },
+  refreshGroups() {
+    const existing = this.data.familyGroups.map((group) => group.name);
+    const fallback = existing[0] || this.data.familyDraft.find((item) => item.family)?.family || '家庭1';
+    const draft = this.data.familyDraft.map((item) => ({ ...item, family: item.family || fallback }));
+    this.setData({ familyDraft: draft, familyGroups: buildGroups(draft, existing.length ? existing : [fallback]) });
+  },
+  onAddFamily() {
+    if (this.data.familyGroups.length >= 20) { this.setData({ error: '最多设置 20 个家庭' }); return; }
+    const names = this.data.familyGroups.map((group) => group.name);
+    this.setData({ familyGroups: buildGroups(this.data.familyDraft, [...names, nextGroupName(names)]), error: '' });
+  },
+  onRemoveFamily(event) {
+    const name = event.currentTarget.dataset.family;
+    if (this.data.familyGroups.length <= 1 || this.data.familyDraft.some((item) => item.family === name)) return;
+    this.setData({ familyGroups: buildGroups(this.data.familyDraft, this.data.familyGroups.filter((group) => group.name !== name).map((group) => group.name)) });
+  },
+  moveToFamily(index, family) {
+    if (this.data.readOnly || this.data.busy) return;
+    this.setData({ familyDraft: assignGroup(this.data.familyDraft, index, family, this.data.familyGroups) });
+    this.refreshGroups();
+  },
+  onChooseFamily(event) {
+    if (Date.now() < (this.suppressFamilyTap || 0)) return;
+    const index = Number(event.currentTarget.dataset.index);
+    const groups = this.data.familyGroups;
+    const choose = (offset) => {
+      const remaining = groups.length - offset;
+      const choices = groups.slice(offset, offset + (remaining > 6 ? 5 : 6));
+      const labels = choices.map((group) => group.name);
+      if (remaining > 6) labels.push('更多家庭 ›');
+      wx.showActionSheet({ itemList: labels, success: (result) => {
+        if (choices[result.tapIndex]) this.moveToFamily(index, choices[result.tapIndex].name);
+        else if (remaining > 6 && result.tapIndex === 5) choose(offset + 5);
+      } });
+    };
+    choose(0);
+  },
+  measureGroups() {
+    const gesture = this.dragGesture;
+    if (!gesture) return;
+    const query = wx.createSelectorQuery();
+    query.select('.family-board').boundingClientRect();
+    query.selectAll('.family-drop').fields({ rect: true, dataset: true });
+    query.exec((results) => {
+      if (this.dragGesture !== gesture) return;
+      this.groupBoard = results[0]; this.groupRects = results[1] || [];
+      this.updateDragTarget();
+    });
+  },
+  onDragStart(event) {
+    if (this.data.readOnly || this.data.busy) return;
+    const index = Number(event.currentTarget.dataset.index);
+    const touch = event.touches[0];
+    if (!touch || !this.data.familyDraft[index]) return;
+    this.dragGesture = { index, startX: touch.clientX, startY: touch.clientY, x: touch.clientX, y: touch.clientY, moved: false };
+    this.groupRects = []; this.groupBoard = null;
+    this.measureGroups();
+  },
+  updateDragTarget() {
+    const drag = this.dragGesture;
+    if (!drag || !drag.moved) return;
+    this.setData({ dragTarget: hitGroup(this.groupRects || [], this.groupBoard, drag.x, drag.y) });
+  },
+  onDragMove(event) {
+    const drag = this.dragGesture; const touch = event.touches[0];
+    if (!drag || !touch) return;
+    drag.x = touch.clientX; drag.y = touch.clientY;
+    if (!drag.moved && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 8) return;
+    drag.moved = true;
+    this.setData({ dragIndex: drag.index, dragName: this.data.familyDraft[drag.index].name, dragX: drag.x, dragY: drag.y });
+    this.updateDragTarget();
+    this.autoScrollGroups();
+  },
+  autoScrollGroups() {
+    if (this.dragScrollTimer) return;
+    const drag = this.dragGesture; const board = this.groupBoard;
+    if (!drag || !drag.moved || !board) return;
+    const step = drag.y < board.top + 36 ? -18 : drag.y > board.bottom - 36 ? 18 : 0;
+    if (!step) return;
+    this.setData({ groupScrollTop: Math.max(0, (this.actualGroupScroll || 0) + step) });
+    this.dragScrollTimer = setTimeout(() => { this.dragScrollTimer = null; this.autoScrollGroups(); }, 60);
+  },
+  onGroupScroll(event) { this.actualGroupScroll = event.detail.scrollTop; this.measureGroups(); },
+  onDragEnd() {
+    const drag = this.dragGesture;
+    if (drag && drag.moved) {
+      this.suppressFamilyTap = Date.now() + 400;
+      const family = hitGroup(this.groupRects || [], this.groupBoard, drag.x, drag.y);
+      if (family) this.moveToFamily(drag.index, family);
+    }
+    this.onDragCancel();
+  },
+  onDragCancel() {
+    if (this.dragScrollTimer) clearTimeout(this.dragScrollTimer);
+    this.dragScrollTimer = null; this.dragGesture = null;
+    this.setData({ dragIndex: -1, dragName: '', dragTarget: '' });
+  },
+  onHide() { this.onDragCancel(); },
+  onUnload() { this.onDragCancel(); },
   async onSaveConfiguration() {
     try {
       const names = this.data.draftMode === 'family' ? this.data.familyDraft.map((item) => item.family) : this.ledger.familyNames;
@@ -184,7 +294,7 @@ Page({
       if (await this.commit(next)) this.setData({ configuring: false });
     } catch (error) { this.setData({ error: error.message }); }
   },
-  onCancelConfiguration() { this.setData({ configuring: false, error: '' }); },
+  onCancelConfiguration() { this.onDragCancel(); this.setData({ configuring: false, error: '' }); },
   onTab(event) { this.setData({ tab: event.currentTarget.dataset.tab }); },
   onSort(event) {
     if (!['record', 'timeline'].includes(event.detail.value)) return;
@@ -230,7 +340,7 @@ Page({
     wx.showModal({ title: '重新建账', content: '将清空当前账号的云端账本并撤销分享，无法恢复。旧本地迁移备份不受影响。建议先复制结算结果。', success: async (result) => {
       if (!result.confirm) return;
       if (await this.commit(null)) {
-        this.setData({ ready: false, titleInput: '', namesInput: '', editing: false, error: '', tab: 'expenses', configuring: false, settlementMode: 'personal', draftMode: 'personal', familyDraft: [], freeNames: [] });
+        this.setData({ ready: false, titleInput: '', namesInput: '', editing: false, error: '', tab: 'expenses', configuring: false, settlementMode: 'personal', draftMode: 'personal', familyDraft: [], familyGroups: [], freeNames: [] });
       }
     } });
   },

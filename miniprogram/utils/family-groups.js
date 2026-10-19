@@ -1,0 +1,42 @@
+// 按家庭标识稳定排序，同一份账本在编辑、结算和分享中使用同一套颜色。
+const COLORS = ['#bb6542', '#497c69', '#547ea0', '#a17b35', '#8b638d', '#438a8b', '#ad6673', '#777e3f', '#86684d', '#626c9c', '#c18452', '#4b8760', '#47718c', '#9b8750', '#976f80', '#537e7e', '#ab735f', '#73845d', '#8a7465', '#7671a2'];
+
+function groupOrder(a, b) {
+  const left = /^家庭(\d+)$/.exec(a);
+  const right = /^家庭(\d+)$/.exec(b);
+  if (left && right) return Number(left[1]) - Number(right[1]);
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function buildGroups(draft, extra = []) {
+  const names = [...new Set([...extra, ...draft.map((item) => item.family)].filter(Boolean))].sort(groupOrder);
+  const slots = new Map();
+  const used = new Set();
+  const assign = (name, preferred) => {
+    let slot = preferred;
+    for (let offset = 0; offset < COLORS.length && used.has(slot); offset += 1) slot = (slot + 1) % COLORS.length;
+    used.add(slot); slots.set(name, slot);
+  };
+  names.filter((name) => /^家庭\d+$/.test(name)).forEach((name) => assign(name, (Number(name.slice(2)) - 1 + COLORS.length) % COLORS.length));
+  names.filter((name) => !slots.has(name)).forEach((name) => assign(name, Array.from(name).reduce((sum, char) => sum + char.codePointAt(0), 0) % COLORS.length));
+  return names.map((name) => ({ name, color: COLORS[slots.get(name)], members: draft.map((item, memberIndex) => ({ ...item, index: memberIndex })).filter((item) => item.family === name) }));
+}
+
+function nextGroupName(names) {
+  let index = 1;
+  while (names.includes(`家庭${index}`)) index += 1;
+  return `家庭${index}`;
+}
+
+function assignGroup(draft, index, family, groups) {
+  if (!Number.isInteger(index) || !draft[index] || !groups.some((group) => group.name === family)) return draft;
+  return draft.map((item, position) => position === index ? { ...item, family } : { ...item });
+}
+
+function hitGroup(rects, board, x, y) {
+  if (!board || x < board.left || x > board.right || y < board.top || y > board.bottom) return '';
+  const target = rects.find((rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
+  return target ? target.dataset.family : '';
+}
+
+module.exports = { buildGroups, nextGroupName, assignGroup, hitGroup };
