@@ -18,7 +18,7 @@ const tools = [
     description: '共同开销 · 分摊结算',
     category: '生活工具',
     badge: '账',
-    keywords: ['AA', '账本', '分摊', '聚餐', '旅行', '垫付'],
+    keywords: ['AA', '账本', '分摊', '聚餐', '旅行', '垫付', '家庭'],
     path: '/pages/tools/aa-ledger/index',
   },
   {

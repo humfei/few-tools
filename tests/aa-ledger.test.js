@@ -1,10 +1,73 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { amountToCents, createLedger, restoreLedger, summarize, paymentFields, parsePaymentTime, sortExpenses } = require('../miniprogram/utils/aa-ledger');
+const { amountToCents, createLedger, restoreLedger, summarize, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers } = require('../miniprogram/utils/aa-ledger');
+
+test('受邀成员参与项目，费用只由该项目其余成员分摊，仍可垫付', () => {
+  const ledger = configureFreeMembers(createLedger('聚餐', ['甲', '乙', '长辈', '丁']), [2]);
+  ledger.expenses = [{ id: '1', note: '午餐', cents: 12001, payer: 2, participants: [0, 1, 2] }];
+  const result = summarize(ledger);
+  assert.deepEqual(result.members.map((row) => row.share), [6001, 6000, 0, 0]);
+  assert.deepEqual(result.transfers, [{ from: 0, to: 2, cents: 6001 }, { from: 1, to: 2, cents: 6000 }]);
+  assert.deepEqual(restoreLedger(ledger), ledger);
+  const family = configureSettlement(ledger, 'family', ['甲家', '乙家', '甲家', '丁家']);
+  assert.deepEqual(summarize(family).accounts.map((row) => row.share), [6001, 6000, 0]);
+  assert.deepEqual(summarize(family).transfers, [{ from: 1, to: 0, cents: 6000 }]);
+  assert.deepEqual(family.expenses[0].participants, [0, 1, 2]);
+  assert.deepEqual(summarize(configureFreeMembers(ledger, [])).members.map((row) => row.share), [4001, 4000, 4000, 0]);
+});
+
+test('受邀设置拒绝损坏数据和无人承担费用的项目，不改写旧账本', () => {
+  const ledger = createLedger('聚餐', ['甲', '乙', '丙']);
+  ledger.expenses = [{ id: '1', note: '门票', cents: 100, payer: 0, participants: [1] }];
+  for (const indices of [null, [3], [-1], [1, 1], ['1'], [0, 1, 2]]) assert.throws(() => configureFreeMembers(ledger, indices));
+  assert.throws(() => configureFreeMembers(ledger, [1]), /门票.*只有受邀成员/);
+  assert.throws(() => restoreLedger({ ...ledger, freeMembers: [1] }), /门票/);
+  assert.equal(ledger.freeMembers, undefined);
+  assert.deepEqual(restoreLedger(ledger), ledger);
+});
 
 test('金额精确到分且拒绝无效输入', () => {
   assert.equal(amountToCents('0.29'), 29);
   for (const value of ['', '0', '-1', '1.001', '1e2', '1000001']) assert.throws(() => amountToCents(value));
+});
+
+test('家庭分摊汇总成员份额而非家庭均分，只生成家庭间转账', () => {
+  const ledger = configureSettlement(createLedger('聚会', ['甲', '乙', '丙']), 'family', ['甲家', '甲家', '丙家']);
+  ledger.expenses = [{ id: '1', note: '晚餐', cents: 9000, payer: 0, participants: [0, 1, 2] }];
+  const result = summarize(ledger);
+  assert.deepEqual(result.accounts.map((item) => item.share), [6000, 3000]);
+  assert.deepEqual(result.accounts.map((item) => item.paid), [9000, 0]);
+  assert.deepEqual(result.transfers, [{ from: 1, to: 0, cents: 3000 }]);
+  assert.deepEqual(restoreLedger(ledger), ledger);
+  const personal = configureSettlement(ledger, 'personal', ledger.familyNames);
+  assert.equal(summarize(personal).accounts.length, 3);
+  assert.deepEqual(personal.expenses, ledger.expenses);
+  assert.deepEqual(restoreLedger(personal), personal);
+});
+
+test('家庭只累计实际参与者份额，尾差守恒，支持未参与者垫付及同一家抵扣', () => {
+  const ledger = configureSettlement(createLedger('旅行', ['甲', '乙', '丙', '丁']), 'family', ['一家', '一家', '二家', '二家']);
+  ledger.expenses = [
+    { id: '1', note: '打车', cents: 100, payer: 3, participants: [0, 1, 2] },
+    { id: '2', note: '水', cents: 10, payer: 1, participants: [0] },
+  ];
+  const result = summarize(ledger);
+  assert.deepEqual(result.accounts.map((item) => item.share), [77, 33]);
+  assert.deepEqual(result.accounts.map((item) => item.balance), [-67, 67]);
+  assert.deepEqual(result.transfers, [{ from: 0, to: 1, cents: 67 }]);
+  const one = configureSettlement(ledger, 'family', ['同一家', '同一家', '同一家', '同一家']);
+  assert.deepEqual(summarize(one).transfers, []);
+  assert.equal(summarize(one).accounts[0].share, 110);
+});
+
+test('旧账本默认个人AA，缺失或无效家庭归属不会静默恢复为个人账本', () => {
+  const legacy = createLedger('旧账本', ['甲', '乙']);
+  assert.deepEqual(restoreLedger(legacy), legacy);
+  for (const familyNames of [undefined, [], ['一家'], ['', '二家'], ['一家', null]]) {
+    assert.throws(() => restoreLedger({ ...legacy, settlementMode: 'family', familyNames }));
+  }
+  assert.throws(() => restoreLedger({ ...legacy, settlementMode: 'unknown' }));
+  assert.deepEqual(configureSettlement(legacy, 'family', [' 一家 ', '一家']).familyNames, ['一家', '一家']);
 });
 test('尾差按名单分配且支持垫付者不分摊', () => {
   const ledger = createLedger('聚餐', ['甲', '乙', '丙']);

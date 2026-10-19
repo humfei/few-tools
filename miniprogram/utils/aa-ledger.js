@@ -60,29 +60,50 @@ function sortExpenses(expenses, mode) {
 function restoreLedger(value) {
   if (!value || value.version !== 1 || typeof value.title !== 'string' || !Array.isArray(value.members) || value.members.some((name) => typeof name !== 'string') || !Array.isArray(value.expenses) || value.expenses.length > 1000) throw new Error('账本格式异常，原记录未被覆盖');
   const ledger = createLedger(value.title, value.members);
+  if (value.settlementMode !== undefined) {
+    const configured = configureSettlement(ledger, value.settlementMode, value.familyNames);
+    ledger.settlementMode = configured.settlementMode;
+    if (configured.familyNames) ledger.familyNames = configured.familyNames;
+  }
   ledger.expenses = value.expenses.map((expense) => {
     validateExpense(expense, ledger.members.length);
     return { ...expense, participants: expense.participants.slice() };
   });
   if (new Set(ledger.expenses.map((expense) => expense.id)).size !== ledger.expenses.length) throw new Error('支出编号重复');
+  if (value.freeMembers !== undefined) return configureFreeMembers(ledger, value.freeMembers);
   return ledger;
 }
 
 function summarize(ledger) {
+  const freeMembers = validateFreeMembers(ledger.freeMembers, ledger.members.length);
   const members = ledger.members.map((name) => ({ name, paid: 0, share: 0, balance: 0 }));
   let total = 0;
   ledger.expenses.forEach((expense) => {
     validateExpense(expense, members.length);
     total += expense.cents;
     members[expense.payer].paid += expense.cents;
-    const participants = expense.participants.slice().sort((a, b) => a - b);
+    const participants = expense.participants.filter((index) => !freeMembers.includes(index)).sort((a, b) => a - b);
+    if (!participants.length) throw new Error(`「${expense.note}」只有受邀成员参与，请至少选择一位非受邀成员承担费用`);
     const base = Math.floor(expense.cents / participants.length);
     const remainder = expense.cents % participants.length;
     participants.forEach((index, position) => { members[index].share += base + (position < remainder ? 1 : 0); });
   });
   members.forEach((member) => { member.balance = member.paid - member.share; });
-  const debtors = members.map((member, index) => ({ index, amount: -member.balance })).filter((item) => item.amount > 0);
-  const creditors = members.map((member, index) => ({ index, amount: member.balance })).filter((item) => item.amount > 0);
+  let accounts = members;
+  if (ledger.settlementMode === 'family') {
+    const { familyNames } = configureSettlement(ledger, 'family', ledger.familyNames);
+    accounts = [];
+    members.forEach((member, index) => {
+      let family = accounts.find((item) => item.name === familyNames[index]);
+      if (!family) { family = { name: familyNames[index], paid: 0, share: 0, balance: 0, people: [] }; accounts.push(family); }
+      family.paid += member.paid;
+      family.share += member.share;
+      family.balance += member.balance;
+      family.people.push(member.name);
+    });
+  }
+  const debtors = accounts.map((member, index) => ({ index, amount: -member.balance })).filter((item) => item.amount > 0);
+  const creditors = accounts.map((member, index) => ({ index, amount: member.balance })).filter((item) => item.amount > 0);
   const transfers = [];
   let debtor = 0;
   let creditor = 0;
@@ -96,7 +117,30 @@ function summarize(ledger) {
     if (!from.amount) debtor += 1;
     if (!to.amount) creditor += 1;
   }
-  return { total, members, transfers };
+  return { total, members, accounts, transfers };
 }
 
-module.exports = { STORAGE_KEY, amountToCents, money, createLedger, validateExpense, restoreLedger, summarize, paymentFields, parsePaymentTime, sortExpenses };
+function configureSettlement(ledger, mode, names) {
+  if (!['personal', 'family'].includes(mode)) throw new Error('请选择个人 AA 或家庭 AA');
+  const next = { ...ledger, settlementMode: mode };
+  if (mode === 'family' || names !== undefined) {
+    if (!Array.isArray(names) || names.length !== ledger.members.length || names.some((name) => typeof name !== 'string' || !name.trim() || Array.from(name.trim()).length > 12)) throw new Error('请为每位成员填写所属家庭，家庭名称为 1–12 个字');
+    next.familyNames = names.map((name) => name.trim());
+  }
+  return next;
+}
+
+function validateFreeMembers(indices, count) {
+  if (indices === undefined) return [];
+  if (!Array.isArray(indices) || indices.some((index) => !Number.isInteger(index) || index < 0 || index >= count) || new Set(indices).size !== indices.length) throw new Error('受邀成员设置无效');
+  if (indices.length === count) throw new Error('请至少保留一位非受邀成员承担费用');
+  return indices;
+}
+
+function configureFreeMembers(ledger, indices) {
+  const next = { ...ledger, freeMembers: validateFreeMembers(indices, ledger.members.length).slice() };
+  summarize(next);
+  return next;
+}
+
+module.exports = { STORAGE_KEY, amountToCents, money, createLedger, validateExpense, restoreLedger, summarize, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers };

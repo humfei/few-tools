@@ -6,6 +6,118 @@ const { createRequire } = require('node:module');
 const { Script } = require('node:vm');
 
 // 仅模拟平台接口以验证页面逻辑；不替代微信开发者工具和真机测试。
+test('受邀成员设置可取消，失败不覆盖，保存后名单与分摊人数分开展示', () => {
+  let stored = { version: 1, title: '聚餐', members: ['甲', '乙', '长辈'], expenses: [{ id: '1', note: '午餐', cents: 12000, payer: 0, participants: [0, 1, 2] }] };
+  let fail = false;
+  let copied = '';
+  const api = { getStorageSync: () => structuredClone(stored), setStorageSync(key, value) { if (fail) throw new Error('已满'); stored = structuredClone(value); }, setClipboardData(options) { copied = options.data; } };
+  const page = loadPage('pages/tools/aa-ledger/index.js', api);
+  page.onLoad();
+  page.onConfigure();
+  page.onFreeMembers({ detail: { value: ['2'] } });
+  page.onCancelConfiguration();
+  assert.equal(page.data.rows[2].share, '40.00');
+  page.onConfigure();
+  page.onFreeMembers({ detail: { value: ['2'] } });
+  fail = true;
+  page.onSaveConfiguration();
+  assert.equal(page.data.configuring, true);
+  assert.equal(stored.freeMembers, undefined);
+  fail = false;
+  page.onSaveConfiguration();
+  assert.equal(page.data.rows[0].share, '60.00');
+  assert.equal(page.data.rows[2].share, '0.00');
+  assert.equal(page.data.expenses[0].participants.length, 3);
+  assert.equal(page.data.expenses[0].payingCount, 2);
+  assert.ok(page.data.expenses[0].people.includes('长辈（受邀）'));
+  page.onCopy();
+  assert.ok(copied.includes('受邀成员：长辈'));
+  const reopened = loadPage('pages/tools/aa-ledger/index.js', api);
+  reopened.onLoad();
+  assert.equal(reopened.data.rows[2].share, '0.00');
+  page.onAdd({ currentTarget: { dataset: {} } });
+  page.setData({ note: '门票', amount: '30', payer: 2 });
+  page.onParticipants({ detail: { value: ['2'] } });
+  page.onSave();
+  assert.match(page.data.error, /只有受邀成员/);
+  assert.equal(stored.expenses.length, 1);
+  assert.equal(page.data.editing, true);
+  page.onParticipants({ detail: { value: ['1', '2'] } });
+  page.onSave();
+  assert.equal(stored.expenses.length, 2);
+  assert.equal(page.data.rows[1].share, '90.00');
+  assert.equal(page.data.rows[2].paid, '30.00');
+  page.onConfigure();
+  page.onFreeMembers({ detail: { value: ['1', '2'] } });
+  page.onSaveConfiguration();
+  assert.match(page.data.error, /门票.*只有受邀成员/);
+  assert.deepEqual(stored.freeMembers, [2]);
+});
+
+test('建账时受邀设置跟随姓名，名单重排后仍属于同一成员', () => {
+  const page = loadPage('pages/tools/aa-ledger/index.js', { setStorageSync() {} });
+  page.setData({ titleInput: '聚餐' });
+  const names = (value) => page.onField({ currentTarget: { dataset: { field: 'namesInput' } }, detail: { value } });
+  names('甲，长辈');
+  page.onFreeMembers({ detail: { value: ['1'] } });
+  names('长辈，甲');
+  assert.equal(page.data.familyDraft[0].free, true);
+  page.onCreate();
+  assert.equal(page.data.ready, true);
+  assert.equal(page.ledger.freeMembers[0], 0);
+});
+
+test('已有AA账本切换家庭结算可取消，保存失败保留原模式，复制与重载使用家庭名称', () => {
+  let stored = { version: 1, title: '家庭出游', members: ['甲', '乙', '丙'], expenses: [{ id: '1', note: '晚餐', cents: 9000, payer: 0, participants: [0, 1, 2] }] };
+  let fail = false;
+  let copied = '';
+  const api = { getStorageSync: () => structuredClone(stored), setStorageSync(key, value) { if (fail) throw new Error('已满'); stored = structuredClone(value); }, setClipboardData(options) { copied = options.data; } };
+  const page = loadPage('pages/tools/aa-ledger/index.js', api);
+  page.onLoad();
+  page.onConfigure();
+  page.onDraftMode({ detail: { value: 'family' } });
+  page.onCancelConfiguration();
+  assert.equal(page.data.settlementMode, 'personal');
+  page.onConfigure();
+  page.onDraftMode({ detail: { value: 'family' } });
+  page.onSaveConfiguration();
+  assert.ok(page.data.error);
+  ['甲家', '甲家', '丙家'].forEach((value, index) => page.onFamilyInput({ currentTarget: { dataset: { index } }, detail: { value } }));
+  fail = true;
+  page.onSaveConfiguration();
+  assert.equal(page.data.settlementMode, 'personal');
+  assert.equal(page.data.configuring, true);
+  fail = false;
+  page.onSaveConfiguration();
+  assert.equal(page.data.settlementMode, 'family');
+  assert.equal(page.data.rows[0].share, '60.00');
+  assert.equal(page.data.transfers[0].from, '丙家');
+  assert.equal(page.data.transfers[0].to, '甲家');
+  assert.equal(page.data.transfers[0].amount, '30.00');
+  assert.equal(page.ledger.expenses[0].id, '1');
+  page.onCopy();
+  assert.ok(copied.includes('丙家 → 甲家：¥30.00'));
+  const reopened = loadPage('pages/tools/aa-ledger/index.js', api);
+  reopened.onLoad();
+  assert.equal(reopened.data.settlementMode, 'family');
+  assert.equal(reopened.data.rows[0].people, '甲、乙');
+});
+
+test('建账时可选择家庭AA，修改成员名单保留同名成员的家庭归属', () => {
+  const page = loadPage('pages/tools/aa-ledger/index.js', { setStorageSync() {} });
+  page.setData({ titleInput: '家庭账本' });
+  page.onField({ currentTarget: { dataset: { field: 'namesInput' } }, detail: { value: '甲，乙' } });
+  page.onDraftMode({ detail: { value: 'family' } });
+  page.onFamilyInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '甲家' } });
+  page.onField({ currentTarget: { dataset: { field: 'namesInput' } }, detail: { value: '乙，甲' } });
+  assert.equal(page.data.familyDraft[1].family, '甲家');
+  page.onFamilyInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '乙家' } });
+  page.onCreate();
+  assert.equal(page.data.ready, true);
+  assert.equal(page.data.settlementMode, 'family');
+  assert.equal(page.data.rows[0].name, '乙家');
+});
+
 test('工具排序保存后首页立即采用，搜索清空保持顺序，写入失败保留原位置', () => {
   let saved;
   let fail = false;

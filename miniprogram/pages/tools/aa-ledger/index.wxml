@@ -1,40 +1,54 @@
+<template name="family-settings">
+  <view class="field-label">AA 方式</view>
+  <radio-group class="people-options" bindchange="onDraftMode"><label class="person"><radio value="personal" checked="{{draftMode === 'personal'}}" color="#b94f2b" />按个人 AA</label><label class="person"><radio value="family" checked="{{draftMode === 'family'}}" color="#b94f2b" />按家庭 AA</label></radio-group>
+  <block wx:if="{{draftMode === 'family'}}">
+    <view class="family-note">每笔支出按承担费用的参与人数分摊，再汇总到家庭结算。例如一家 2 人、另一家 1 人共同花费 90 元，分别分摊 60 元和 30 元。</view>
+    <view class="helper-text">同一家填写相同家庭名称；独自参与者也可单独设为一家。</view>
+    <view class="family-input-row" wx:for="{{familyDraft}}" wx:key="index"><text>{{item.name}}</text><input class="field" maxlength="12" value="{{item.family}}" data-index="{{index}}" bindinput="onFamilyInput" placeholder="所属家庭，例如：小明家" aria-label="{{item.name}}所属家庭" /></view>
+    <view class="helper-text" wx:if="{{!familyDraft.length}}">先填写成员名单，再设置家庭归属。</view>
+  </block>
+  <view class="field-label">受邀成员 <text class="helper-text">可多选，不选则全部正常分摊</text></view>
+  <view class="helper-text">参与活动，费用由同项目其他成员共同承担；受邀成员也可以垫付。</view>
+  <checkbox-group class="people-options free-options" bindchange="onFreeMembers"><label class="person" wx:for="{{familyDraft}}" wx:key="index"><checkbox value="{{index}}" checked="{{item.free}}" color="#b94f2b" />{{item.name}}<text class="free-tag" wx:if="{{item.free}}">受邀</text></label></checkbox-group>
+  <view class="helper-text" wx:if="{{!familyDraft.length}}">先填写成员名单，再选择受邀成员。</view>
+</template>
 <view class="page-shell">
   <view class="error" wx:if="{{error}}">{{error}}</view>
   <block wx:if="{{!blocked}}">
     <view class="surface setup" wx:if="{{!ready}}">
       <view class="eyebrow">AA / 共同开销</view><view class="setup-title">一起花，分清楚。</view>
-      <view class="helper-text">记录垫付，按参与成员等额分摊。</view>
+      <view class="helper-text">记录共同开销，算清垫付与分摊。</view>
       <view class="field-label">账本名称</view><input class="field" maxlength="24" value="{{titleInput}}" data-field="titleInput" bindinput="onField" placeholder="例如：周末露营" />
       <view class="field-label">成员名单</view><textarea class="field names" maxlength="260" value="{{namesInput}}" data-field="namesInput" bindinput="onField" placeholder="例如：小明，小林，小周" />
       <view class="helper-text">2–20 人，用逗号或换行分隔；建账后成员固定。</view>
-      <button class="button button-primary wide" bindtap="onCreate">创建账本</button>
+      <template is="family-settings" data="{{draftMode, familyDraft}}" /><button class="button button-primary wide" bindtap="onCreate">创建账本</button>
     </view>
     <block wx:else>
       <view class="ledger-heading"><view><view class="eyebrow">{{members.length}} 人 · {{expenses.length}} 笔</view><view class="ledger-title">{{title}}</view></view><button class="text-button" bindtap="onReset">重新建账</button></view>
       <view class="total"><text class="helper-text">共同支出</text><view class="total-number"><text class="currency">¥</text>{{total}}</view></view>
-      <block wx:if="{{editing}}">
+      <view class="settlement-mode" wx:if="{{!editing && !configuring}}"><text>{{settlementMode === 'family' ? '按家庭 AA · 成员费用汇总到家庭' : '按个人 AA'}}</text><button class="text-button" bindtap="onConfigure">设置 AA 方式</button></view><view class="surface editor" wx:if="{{configuring}}"><view class="section-heading">设置 AA 方式</view><template is="family-settings" data="{{draftMode, familyDraft}}" /><view class="family-note">保存后会按新方式和受邀成员设置重新汇总当前账本的全部支出，原有支出与参与成员不变。</view><view class="actions"><button class="button button-secondary" bindtap="onCancelConfiguration">取消</button><button class="button button-primary" bindtap="onSaveConfiguration">保存设置</button></view></view><block wx:elif="{{editing}}">
         <view class="surface editor"><view class="section-heading">{{editId ? '修改支出' : '记一笔'}}</view>
           <view class="field-label">支出事项</view><input class="field" maxlength="40" value="{{note}}" data-field="note" bindinput="onField" placeholder="例如：晚餐" />
           <view class="field-label">金额（元）</view><input class="field amount-input" type="digit" maxlength="10" value="{{amount}}" data-field="amount" bindinput="onField" placeholder="0.00" />
           <view class="field-label">谁垫付 <text class="helper-text">请选择一位</text></view><radio-group class="people-options" bindchange="onPayer"><label class="person {{payer === index ? 'person-selected' : ''}}" wx:for="{{members}}" wx:key="index"><radio value="{{index}}" checked="{{payer === index}}" color="#b94f2b" />{{item}}</label></radio-group>
-          <view class="field-label">付款时间</view><view class="payment-fields"><picker mode="date" start="1900-01-01" end="2100-12-31" value="{{paymentDate}}" data-field="paymentDate" bindchange="onField"><view class="field">{{paymentDate || '选择日期'}} <text>▾</text></view></picker><picker mode="time" value="{{paymentTime}}" data-field="paymentTime" bindchange="onField"><view class="field">{{paymentTime || '选择时间'}} <text>▾</text></view></picker></view><view class="helper-text" wx:if="{{editId && !paymentDate}}">旧记录未保存付款时间，可在这里补录。</view><view class="field-label">哪些人分摊</view><checkbox-group class="people-options" bindchange="onParticipants"><label class="person" wx:for="{{choices}}" wx:key="index"><checkbox value="{{item.index}}" checked="{{item.checked}}" color="#b94f2b" />{{item.name}}</label></checkbox-group>
+          <view class="field-label">付款时间</view><view class="payment-fields"><picker mode="date" start="1900-01-01" end="2100-12-31" value="{{paymentDate}}" data-field="paymentDate" bindchange="onField"><view class="field">{{paymentDate || '选择日期'}} <text>▾</text></view></picker><picker mode="time" value="{{paymentTime}}" data-field="paymentTime" bindchange="onField"><view class="field">{{paymentTime || '选择时间'}} <text>▾</text></view></picker></view><view class="helper-text" wx:if="{{editId && !paymentDate}}">旧记录未保存付款时间，可在这里补录。</view><view class="field-label">哪些人参与</view><view class="helper-text">受邀成员可勾选参与，但不计入分摊人数。</view><checkbox-group class="people-options" bindchange="onParticipants"><label class="person" wx:for="{{choices}}" wx:key="index"><checkbox value="{{item.index}}" checked="{{item.checked}}" color="#b94f2b" />{{item.name}}<text class="free-tag" wx:if="{{item.free}}">受邀</text></label></checkbox-group>
           <view class="actions"><button class="button button-secondary" bindtap="onCancel">取消</button><button class="button button-primary save" bindtap="onSave">保存支出</button></view>
         </view>
       </block>
       <block wx:else>
-        <view class="tabs"><button class="text-button {{tab === 'expenses' ? 'active' : ''}}" data-tab="expenses" bindtap="onTab">支出明细</button><button class="text-button {{tab === 'settlement' ? 'active' : ''}}" data-tab="settlement" bindtap="onTab">分摊结算</button></view>
+        <view class="free-summary" wx:if="{{freeNames.length}}">受邀成员：{{freeNamesText}}<view class="helper-text">仅由各笔项目中其余非受邀成员承担费用。</view></view><view class="tabs"><button class="text-button {{tab === 'expenses' ? 'active' : ''}}" data-tab="expenses" bindtap="onTab">支出明细</button><button class="text-button {{tab === 'settlement' ? 'active' : ''}}" data-tab="settlement" bindtap="onTab">分摊结算</button></view>
         <block wx:if="{{tab === 'expenses'}}">
           <radio-group class="sort-options" bindchange="onSort"><label><radio value="record" checked="{{sortMode === 'record'}}" color="#b94f2b" />记录顺序</label><label><radio value="timeline" checked="{{sortMode === 'timeline'}}" color="#b94f2b" />时间线</label></radio-group><view class="sort-hint">{{sortMode === 'record' ? '后记录的在前，修改不改变记录位置' : '按付款时间从新到旧，未记录时间的排在最后'}}</view><view class="empty" wx:if="{{!expenses.length}}">还没有支出，先记下第一笔。</view>
-          <view class="surface expense" wx:for="{{expenses}}" wx:key="id"><view class="expense-top"><text class="expense-note">{{item.note}}</text><text class="expense-money">¥{{item.amount}}</text></view><view class="helper-text">{{item.payerName}} 垫付 · {{item.participants.length}} 人分摊</view><view class="people-text">{{item.people}}</view><view class="payment-label">{{item.paymentLabel}}</view><view class="expense-actions"><button class="text-button" data-id="{{item.id}}" bindtap="onAdd">修改</button><button class="text-button" data-id="{{item.id}}" bindtap="onDelete">删除</button></view></view>
+          <view class="surface expense" wx:for="{{expenses}}" wx:key="id"><view class="expense-top"><text class="expense-note">{{item.note}}</text><text class="expense-money">¥{{item.amount}}</text></view><view class="helper-text">{{item.payerName}} 垫付 · {{item.participants.length}} 人参与 · {{item.payingCount}} 人分摊</view><view class="people-text">{{item.people}}</view><view class="payment-label">{{item.paymentLabel}}</view><view class="expense-actions"><button class="text-button" data-id="{{item.id}}" bindtap="onAdd">修改</button><button class="text-button" data-id="{{item.id}}" bindtap="onDelete">删除</button></view></view>
           <button class="button button-primary wide add-expense" bindtap="onAdd">＋ 记一笔</button>
         </block>
         <block wx:else>
-          <view class="surface summary"><view class="section-heading">成员账单</view><view class="member-row" wx:for="{{rows}}" wx:key="name"><view class="member-main"><text>{{item.name}}</text><text class="balance {{item.positive ? 'positive' : ''}}">{{item.label}} ¥{{item.balance}}</text></view><view class="helper-text">垫付 ¥{{item.paid}} / 分摊 ¥{{item.share}}</view></view></view>
-          <view class="transfer-heading">转账方案</view><view class="helper-text">按以下方案转账即可结清；此处不记录实际付款状态。</view><view class="empty" wx:if="{{!transfers.length}}">当前无需转账</view><view class="transfer" wx:for="{{transfers}}" wx:key="index"><view class="transfer-names">{{item.from}} <text class="arrow">→</text> {{item.to}}</view><text>¥{{item.amount}}</text></view>
+          <view class="surface summary"><view class="section-heading">{{settlementMode === 'family' ? '家庭账单' : '成员账单'}}</view><view class="member-row" wx:for="{{rows}}" wx:key="name"><view class="member-main"><text>{{item.name}}</text><text class="balance {{item.positive ? 'positive' : ''}}">{{item.label}} ¥{{item.balance}}</text></view><view class="people-text" wx:if="{{item.people}}">成员：{{item.people}}</view><view class="helper-text">垫付 ¥{{item.paid}} / 分摊 ¥{{item.share}}</view></view></view>
+          <view class="transfer-heading">转账方案</view><view class="helper-text">{{settlementMode === 'family' ? '家庭内垫付互相抵扣，仅列出家庭之间的转账。' : '按以下方案转账即可结清。'}}此处不记录实际付款状态。</view><view class="empty" wx:if="{{!transfers.length}}">当前无需转账</view><view class="transfer" wx:for="{{transfers}}" wx:key="index"><view class="transfer-names">{{item.from}} <text class="arrow">→</text> {{item.to}}</view><text>¥{{item.amount}}</text></view>
           <button class="button button-primary wide" bindtap="onCopy">复制结算结果</button>
         </block>
       </block>
     </block>
-    <view class="footnote">以人民币元记账，等额分摊精确到分；余下的分按成员名单顺序分配。仅保存当前账本于本机，不同步、不发起付款。清理小程序数据会丢失记录。</view>
+    <view class="footnote">以人民币元记账，等额分摊精确到分；余下的分按成员名单顺序分配。受邀成员参与但不承担费用，该笔总费用由同项目其他非受邀成员分摊。家庭 AA 将成员垫付与分摊汇总到所属家庭。仅保存当前账本于本机，不同步、不发起付款。清理小程序数据会丢失记录。</view>
   </block>
 </view>
