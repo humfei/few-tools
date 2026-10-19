@@ -24,9 +24,9 @@
       <template is="family-settings" data="{{draftMode, familyDraft}}" /><button class="button button-primary wide" bindtap="onCreate">创建账本</button>
     </view>
     <block wx:else>
-      <view class="ledger-heading"><view><view class="eyebrow">{{members.length}} 人 · {{expenses.length}} 笔</view><view class="ledger-title">{{title}}</view></view><button class="text-button" bindtap="onReset">重新建账</button></view>
-      <view class="total"><text class="helper-text">共同支出</text><view class="total-number"><text class="currency">¥</text>{{total}}</view></view>
-      <view class="settlement-mode" wx:if="{{!editing && !configuring}}"><text>{{settlementMode === 'family' ? '按家庭 AA · 成员费用汇总到家庭' : '按个人 AA'}}</text><button class="text-button" bindtap="onConfigure">设置 AA 方式</button></view><view class="surface editor" wx:if="{{configuring}}"><view class="section-heading">设置 AA 方式</view><template is="family-settings" data="{{draftMode, familyDraft}}" /><view class="family-note">保存后会按新方式和受邀成员设置重新汇总当前账本的全部支出，原有支出与参与成员不变。</view><view class="actions"><button class="button button-secondary" bindtap="onCancelConfiguration">取消</button><button class="button button-primary" bindtap="onSaveConfiguration">保存设置</button></view></view><block wx:elif="{{editing}}">
+      <view class="ledger-heading" wx:if="{{!screenshotMode}}"><view><view class="eyebrow">{{members.length}} 人 · {{expenses.length}} 笔</view><view class="ledger-title">{{title}}</view></view><button class="text-button" bindtap="onReset">重新建账</button></view>
+      <view class="total" wx:if="{{!screenshotMode}}"><text class="helper-text">共同支出</text><view class="total-number"><text class="currency">¥</text>{{total}}</view></view>
+      <view class="settlement-mode" wx:if="{{!editing && !configuring && !screenshotMode}}"><text>{{settlementMode === 'family' ? '按家庭 AA · 成员费用汇总到家庭' : '按个人 AA'}}</text><button class="text-button" bindtap="onConfigure">设置 AA 方式</button></view><view class="surface editor" wx:if="{{configuring}}"><view class="section-heading">设置 AA 方式</view><template is="family-settings" data="{{draftMode, familyDraft}}" /><view class="family-note">保存后会按新方式和受邀成员设置重新汇总当前账本的全部支出，原有支出与参与成员不变。</view><view class="actions"><button class="button button-secondary" bindtap="onCancelConfiguration">取消</button><button class="button button-primary" bindtap="onSaveConfiguration">保存设置</button></view></view><block wx:elif="{{editing}}">
         <view class="surface editor"><view class="section-heading">{{editId ? '修改支出' : '记一笔'}}</view>
           <view class="field-label">支出事项</view><input class="field" maxlength="40" value="{{note}}" data-field="note" bindinput="onField" placeholder="例如：晚餐" />
           <view class="field-label">金额（元）</view><input class="field amount-input" type="digit" maxlength="10" value="{{amount}}" data-field="amount" bindinput="onField" placeholder="0.00" />
@@ -36,19 +36,48 @@
         </view>
       </block>
       <block wx:else>
-        <view class="free-summary" wx:if="{{freeNames.length}}">受邀成员：{{freeNamesText}}<view class="helper-text">仅由各笔项目中其余非受邀成员承担费用。</view></view><view class="tabs"><button class="text-button {{tab === 'expenses' ? 'active' : ''}}" data-tab="expenses" bindtap="onTab">支出明细</button><button class="text-button {{tab === 'settlement' ? 'active' : ''}}" data-tab="settlement" bindtap="onTab">分摊结算</button></view>
+        <view class="free-summary" wx:if="{{freeNames.length && !screenshotMode}}">受邀成员：{{freeNamesText}}<view class="helper-text">仅由各笔项目中其余非受邀成员承担费用。</view></view><view class="tabs" wx:if="{{!screenshotMode}}"><button class="text-button {{tab === 'expenses' ? 'active' : ''}}" data-tab="expenses" bindtap="onTab">支出明细</button><button class="text-button {{tab === 'settlement' ? 'active' : ''}}" data-tab="settlement" bindtap="onTab">分摊结算</button></view>
         <block wx:if="{{tab === 'expenses'}}">
           <radio-group class="sort-options" bindchange="onSort"><label><radio value="record" checked="{{sortMode === 'record'}}" color="#b94f2b" />记录顺序</label><label><radio value="timeline" checked="{{sortMode === 'timeline'}}" color="#b94f2b" />时间线</label></radio-group><view class="sort-hint">{{sortMode === 'record' ? '后记录的在前，修改不改变记录位置' : '按付款时间从新到旧，未记录时间的排在最后'}}</view><view class="empty" wx:if="{{!expenses.length}}">还没有支出，先记下第一笔。</view>
-          <view class="surface expense" wx:for="{{expenses}}" wx:key="id"><view class="expense-top"><text class="expense-note">{{item.note}}</text><text class="expense-money">¥{{item.amount}}</text></view><view class="helper-text">{{item.payerName}} 垫付 · {{item.participants.length}} 人参与 · {{item.payingCount}} 人分摊</view><view class="people-text">{{item.people}}</view><view class="payment-label">{{item.paymentLabel}}</view><view class="expense-actions"><button class="text-button" data-id="{{item.id}}" bindtap="onAdd">修改</button><button class="text-button" data-id="{{item.id}}" bindtap="onDelete">删除</button></view></view>
+          <view class="surface expense" wx:for="{{expenses}}" wx:key="id"><view class="expense-top"><text class="expense-note">{{item.note}}</text><text class="expense-money">¥{{item.amount}}</text></view><view class="helper-text">{{item.payerName}} 垫付 · {{item.participants.length}} 人参与 · {{item.payingCount}} 人分摊</view><view class="people-text">{{item.people}}</view><view class="payment-label">{{item.paymentLabel}}</view><view class="expense-actions"><button class="text-button" data-id="{{item.id}}" bindtap="onExpenseDetail">分摊明细</button><button class="text-button" data-id="{{item.id}}" bindtap="onAdd">修改</button><button class="text-button" data-id="{{item.id}}" bindtap="onDelete">删除</button></view></view>
           <button class="button button-primary wide add-expense" bindtap="onAdd">＋ 记一笔</button>
         </block>
         <block wx:else>
-          <view class="surface summary"><view class="section-heading">{{settlementMode === 'family' ? '家庭账单' : '成员账单'}}</view><view class="member-row" wx:for="{{rows}}" wx:key="name"><view class="member-main"><text>{{item.name}}</text><text class="balance {{item.positive ? 'positive' : ''}}">{{item.label}} ¥{{item.balance}}</text></view><view class="people-text" wx:if="{{item.people}}">成员：{{item.people}}</view><view class="helper-text">垫付 ¥{{item.paid}} / 分摊 ¥{{item.share}}</view></view></view>
-          <view class="transfer-heading">转账方案</view><view class="helper-text">{{settlementMode === 'family' ? '家庭内垫付互相抵扣，仅列出家庭之间的转账。' : '按以下方案转账即可结清。'}}此处不记录实际付款状态。</view><view class="empty" wx:if="{{!transfers.length}}">当前无需转账</view><view class="transfer" wx:for="{{transfers}}" wx:key="index"><view class="transfer-names">{{item.from}} <text class="arrow">→</text> {{item.to}}</view><text>¥{{item.amount}}</text></view>
-          <button class="button button-primary wide" bindtap="onCopy">复制结算结果</button>
+          <view class="receipt">
+            <view class="receipt-top"><text>几样工具 / AA账本</text><text>{{settlementMode === 'family' ? '家庭结算' : '个人结算'}}</text></view>
+            <view class="receipt-title">{{title}}</view>
+            <view class="receipt-total"><view><view class="receipt-caption">共同支出 · {{expenses.length}} 笔</view><view class="receipt-amount">¥{{total}}</view></view><text class="receipt-stamp">结算单</text></view>
+            <view class="receipt-columns"><text>{{settlementMode === 'family' ? '家庭' : '成员'}}</text><text>垫付</text><text>分摊</text></view>
+            <view class="receipt-account" wx:for="{{visibleRows}}" wx:key="name">
+              <view class="receipt-columns"><text class="account-name">{{item.name}}</text><text>{{item.paid}}</text><text>{{item.share}}</text></view>
+              <view class="receipt-people" wx:if="{{item.people}}">{{item.people}}</view>
+              <view class="receipt-balance"><button wx:if="{{!screenshotMode}}" class="text-button" data-index="{{item.index}}" bindtap="onAccountDetail">分摊明细 ›</button><text class="{{item.positive ? 'positive' : ''}}">{{item.label}} ¥{{item.balance}}</text></view>
+            </view>
+            <view class="receipt-empty" wx:if="{{!visibleRows.length}}">暂无结算项目</view>
+            <view class="receipt-transfer-title">转账方案</view>
+            <view class="receipt-empty" wx:if="{{!transfers.length}}">当前无需转账</view>
+            <view class="receipt-transfer" wx:for="{{transfers}}" wx:key="index"><view>{{item.from}} <text class="arrow">→</text> {{item.to}}</view><text>¥{{item.amount}}</text></view>
+            <view class="receipt-note">金额单位：元 · 仅为结算方案，未记录实际付款状态<view wx:if="{{freeNames.length}}">受邀成员：{{freeNamesText}}，费用由同项目其他成员分摊。</view><view wx:if="{{settlementMode === 'family'}}">成员费用汇总到家庭，家庭内垫付已抵扣。</view></view>
+          </view>
+          <view class="actions" wx:if="{{!screenshotMode}}"><button class="button button-secondary" bindtap="onScreenshot">截图模式</button><button class="button button-primary" bindtap="onCopy">复制结果</button></view>
+          <button wx:else class="text-button screenshot-exit" bindtap="onScreenshot">退出截图模式</button>
         </block>
       </block>
     </block>
-    <view class="footnote">以人民币元记账，等额分摊精确到分；余下的分按成员名单顺序分配。受邀成员参与但不承担费用，该笔总费用由同项目其他非受邀成员分摊。家庭 AA 将成员垫付与分摊汇总到所属家庭。仅保存当前账本于本机，不同步、不发起付款。清理小程序数据会丢失记录。</view>
+    <view class="footnote" wx:if="{{!screenshotMode}}">以人民币元记账，等额分摊精确到分；余下的分按成员名单顺序分配。受邀成员参与但不承担费用，该笔总费用由同项目其他非受邀成员分摊。家庭 AA 将成员垫付与分摊汇总到所属家庭。仅保存当前账本于本机，不同步、不发起付款。清理小程序数据会丢失记录。</view>
   </block>
+  <view class="detail-mask" wx:if="{{detail}}" bindtap="onCloseDetail" catchtouchmove="onPreventMove">
+    <view class="detail-panel" catchtap="onPreventMove">
+      <view class="detail-heading"><view>{{detail.title}}</view><button class="text-button" bindtap="onCloseDetail" aria-label="关闭分摊明细">关闭</button></view>
+      <view class="helper-text">{{detail.subtitle}}</view>
+      <scroll-view class="detail-scroll" scroll-y>
+        <view class="detail-expense" wx:for="{{detail.expenses}}" wx:key="id" wx:for-item="expense">
+          <view wx:if="{{expense.note}}"><view class="detail-name">{{expense.note}}</view><view class="helper-text">垫付 ¥{{expense.paid}} / 分摊 ¥{{expense.share}}</view></view>
+          <view class="detail-person" wx:for="{{expense.shares}}" wx:key="index"><view>{{item.name}}<text class="free-tag" wx:if="{{item.invited}}">受邀</text><view class="people-text" wx:if="{{item.family}}">{{item.family}}</view></view><text>¥{{item.amount}}</text></view>
+          <view class="helper-text" wx:if="{{!expense.shares.length}}">仅垫付，未参与此项分摊。</view>
+        </view>
+        <view class="receipt-note">按当前 AA 设置计算；尾差按成员名单顺序分配，受邀成员分摊为 0。</view>
+      </scroll-view>
+    </view>
+  </view>
 </view>

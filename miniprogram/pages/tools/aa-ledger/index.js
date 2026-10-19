@@ -1,4 +1,4 @@
-const { STORAGE_KEY, amountToCents, money, createLedger, restoreLedger, summarize, validateExpense, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers } = require('../../../utils/aa-ledger');
+const { STORAGE_KEY, amountToCents, money, createLedger, restoreLedger, summarize, validateExpense, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers, expenseShares } = require('../../../utils/aa-ledger');
 
 Page({
   data: {
@@ -6,6 +6,7 @@ Page({
     title: '', members: [], expenses: [], rows: [], transfers: [], total: '0.00',
     tab: 'expenses', editing: false, editId: '', note: '', amount: '', payer: -1, participants: [], choices: [], paymentDate: '', paymentTime: '', sortMode: 'record',
     settlementMode: 'personal', draftMode: 'personal', familyDraft: [], configuring: false, freeNames: [], freeNamesText: '',
+    visibleRows: [], screenshotMode: false, detail: null,
   },
   onLoad() {
     try {
@@ -51,6 +52,7 @@ Page({
   render() {
     const ledger = this.ledger;
     const result = summarize(ledger);
+    const rows = result.accounts.map((member, index) => ({ index, name: member.name, people: member.people ? member.people.join('、') : '', paid: money(member.paid), share: money(member.share), balance: money(Math.abs(member.balance)), label: member.balance > 0 ? '应收' : member.balance < 0 ? '应付' : '已平', positive: member.balance > 0, visible: member.paid !== 0 || member.share !== 0 }));
     this.setData({
       ready: true, title: ledger.title, members: ledger.members, total: money(result.total), settlementMode: ledger.settlementMode || 'personal',
       freeNames: (ledger.freeMembers || []).map((index) => ledger.members[index]),
@@ -60,9 +62,29 @@ Page({
         const free = ledger.freeMembers || [];
         return { ...expense, payingCount: expense.participants.filter((index) => !free.includes(index)).length, paymentLabel: fields ? `${fields.paymentDate} ${fields.paymentTime}` : '未记录付款时间', amount: money(expense.cents), payerName: ledger.members[expense.payer], people: expense.participants.map((index) => ledger.members[index] + (free.includes(index) ? '（受邀）' : '')).join('、') };
       }),
-      rows: result.accounts.map((member) => ({ name: member.name, people: member.people ? member.people.join('、') : '', paid: money(member.paid), share: money(member.share), balance: money(Math.abs(member.balance)), label: member.balance > 0 ? '应收' : member.balance < 0 ? '应付' : '已平', positive: member.balance > 0 })),
+      rows, visibleRows: rows.filter((row) => row.visible), detail: null,
       transfers: result.transfers.map((transfer) => ({ from: result.accounts[transfer.from].name, to: result.accounts[transfer.to].name, amount: money(transfer.cents) })),
     });
+  },
+  onScreenshot() { this.setData({ screenshotMode: !this.data.screenshotMode, detail: null }); },
+  onCloseDetail() { this.setData({ detail: null }); },
+  onPreventMove() {},
+  onExpenseDetail(event) {
+    const expense = this.ledger.expenses.find((item) => item.id === event.currentTarget.dataset.id);
+    if (!expense) return;
+    const shares = expenseShares(this.ledger, expense).map((item) => ({ ...item, amount: money(item.cents), family: this.ledger.settlementMode === 'family' ? this.ledger.familyNames[item.index] : '' }));
+    this.setData({ detail: { title: expense.note, subtitle: `${this.ledger.members[expense.payer]} 垫付 · 总额 ¥${money(expense.cents)}`, expenses: [{ id: expense.id, shares }] } });
+  },
+  onAccountDetail(event) {
+    const row = this.data.rows[Number(event.currentTarget.dataset.index)];
+    if (!row) return;
+    const ledger = this.ledger;
+    const indices = ledger.members.map((name, index) => (ledger.settlementMode === 'family' ? ledger.familyNames[index] === row.name : name === row.name) ? index : -1).filter((index) => index >= 0);
+    const expenses = sortExpenses(ledger.expenses, this.data.sortMode).filter((expense) => indices.includes(expense.payer) || expense.participants.some((index) => indices.includes(index))).map((expense) => {
+      const shares = expenseShares(ledger, expense).filter((item) => indices.includes(item.index));
+      return { id: expense.id, note: expense.note, paid: money(indices.includes(expense.payer) ? expense.cents : 0), share: money(shares.reduce((sum, item) => sum + item.cents, 0)), shares: shares.map((item) => ({ ...item, amount: money(item.cents) })) };
+    });
+    this.setData({ detail: { title: `${row.name} · 分摊明细`, subtitle: `垫付 ¥${row.paid} / 分摊 ¥${row.share}`, expenses } });
   },
   onConfigure() {
     this.setData({ configuring: true, draftMode: this.ledger.settlementMode || 'personal', familyDraft: this.ledger.members.map((name, index) => ({ name, family: this.ledger.familyNames ? this.ledger.familyNames[index] : '', free: (this.ledger.freeMembers || []).includes(index) })), error: '' });
@@ -138,7 +160,7 @@ Page({
     } });
   },
   onCopy() {
-    const lines = [this.data.title, this.data.settlementMode === 'family' ? '家庭 AA：按承担费用的参与人数分摊，汇总到家庭结算' : '个人 AA', `总支出：¥${this.data.total}`, ...this.data.rows.map((row) => `${row.name}${row.people ? `（${row.people}）` : ''}：垫付 ${row.paid}，分摊 ${row.share}，${row.label} ${row.balance}`), '转账方案（未记录付款状态）：', ...this.data.transfers.map((item) => `${item.from} → ${item.to}：¥${item.amount}`)];
+    const lines = [this.data.title, this.data.settlementMode === 'family' ? '家庭 AA：按承担费用的参与人数分摊，汇总到家庭结算' : '个人 AA', `总支出：¥${this.data.total}`, ...this.data.visibleRows.map((row) => `${row.name}${row.people ? `（${row.people}）` : ''}：垫付 ${row.paid}，分摊 ${row.share}，${row.label} ${row.balance}`), '转账方案（未记录付款状态）：', ...this.data.transfers.map((item) => `${item.from} → ${item.to}：¥${item.amount}`)];
     if (this.data.freeNames.length) lines.splice(2, 0, '受邀成员：' + this.data.freeNames.join('、') + '（参与项目，费用由该项目其他非受邀成员分摊）');
     if (!this.data.transfers.length) lines.push('无需转账');
     wx.setClipboardData({ data: lines.join('\n'), fail: () => wx.showToast({ title: '复制失败，请重试', icon: 'none' }) });

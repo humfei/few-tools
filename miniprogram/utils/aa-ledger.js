@@ -74,19 +74,28 @@ function restoreLedger(value) {
   return ledger;
 }
 
-function summarize(ledger) {
+function expenseShares(ledger, expense) {
+  validateExpense(expense, ledger.members.length);
   const freeMembers = validateFreeMembers(ledger.freeMembers, ledger.members.length);
+  const participants = expense.participants.filter((index) => !freeMembers.includes(index)).sort((a, b) => a - b);
+  if (!participants.length) throw new Error(`「${expense.note}」只有受邀成员参与，请至少选择一位非受邀成员承担费用`);
+  const base = Math.floor(expense.cents / participants.length);
+  const remainder = expense.cents % participants.length;
+  return expense.participants.slice().sort((a, b) => a - b).map((index) => ({
+    index, name: ledger.members[index], invited: freeMembers.includes(index),
+    cents: freeMembers.includes(index) ? 0 : base + (participants.indexOf(index) < remainder ? 1 : 0),
+  }));
+}
+
+function summarize(ledger) {
+  validateFreeMembers(ledger.freeMembers, ledger.members.length);
   const members = ledger.members.map((name) => ({ name, paid: 0, share: 0, balance: 0 }));
   let total = 0;
   ledger.expenses.forEach((expense) => {
     validateExpense(expense, members.length);
     total += expense.cents;
     members[expense.payer].paid += expense.cents;
-    const participants = expense.participants.filter((index) => !freeMembers.includes(index)).sort((a, b) => a - b);
-    if (!participants.length) throw new Error(`「${expense.note}」只有受邀成员参与，请至少选择一位非受邀成员承担费用`);
-    const base = Math.floor(expense.cents / participants.length);
-    const remainder = expense.cents % participants.length;
-    participants.forEach((index, position) => { members[index].share += base + (position < remainder ? 1 : 0); });
+    expenseShares(ledger, expense).forEach(({ index, cents }) => { members[index].share += cents; });
   });
   members.forEach((member) => { member.balance = member.paid - member.share; });
   let accounts = members;
@@ -143,4 +152,4 @@ function configureFreeMembers(ledger, indices) {
   return next;
 }
 
-module.exports = { STORAGE_KEY, amountToCents, money, createLedger, validateExpense, restoreLedger, summarize, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers };
+module.exports = { STORAGE_KEY, amountToCents, money, createLedger, validateExpense, restoreLedger, summarize, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers, expenseShares };

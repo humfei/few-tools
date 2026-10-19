@@ -2,6 +2,18 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { amountToCents, createLedger, restoreLedger, summarize, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers } = require('../miniprogram/utils/aa-ledger');
 
+test('逐笔分摊明细包含受邀成员，尾差及合计与结算一致', () => {
+  const { expenseShares } = require('../miniprogram/utils/aa-ledger');
+  const ledger = configureFreeMembers(createLedger('出游', ['甲', '乙', '丙', '丁']), [1]);
+  const expense = { id: '1', note: '午餐', cents: 101, payer: 3, participants: [2, 1, 0] };
+  ledger.expenses = [expense];
+  const shares = expenseShares(ledger, expense);
+  assert.deepEqual(shares.map((item) => [item.index, item.cents, item.invited]), [[0, 51, false], [1, 0, true], [2, 50, false]]);
+  assert.equal(shares.reduce((sum, item) => sum + item.cents, 0), 101);
+  shares.forEach((item) => assert.equal(summarize(ledger).members[item.index].share, item.cents));
+  assert.deepEqual(expense.participants, [2, 1, 0]);
+});
+
 test('受邀成员参与项目，费用只由该项目其余成员分摊，仍可垫付', () => {
   const ledger = configureFreeMembers(createLedger('聚餐', ['甲', '乙', '长辈', '丁']), [2]);
   ledger.expenses = [{ id: '1', note: '午餐', cents: 12001, payer: 2, participants: [0, 1, 2] }];

@@ -6,6 +6,40 @@ const { createRequire } = require('node:module');
 const { Script } = require('node:vm');
 
 // 仅模拟平台接口以验证页面逻辑；不替代微信开发者工具和真机测试。
+test('结算隐藏双零项但保留已平项，明细含受邀成员且家庭汇总可追溯', () => {
+  const stored = { version: 1, title: '出游', members: ['甲', '乙', '丙', '丁'], settlementMode: 'family', familyNames: ['甲家', '乙家', '丙家', '甲家'], freeMembers: [2], expenses: [
+    { id: '1', note: '餐费', cents: 100, payer: 0, participants: [0, 1, 2, 3] },
+    { id: '2', note: '门票', cents: 33, payer: 1, participants: [0] },
+  ] };
+  let copied = '';
+  const page = loadPage('pages/tools/aa-ledger/index.js', { getStorageSync: () => stored, setStorageSync() { assert.fail('查看明细不应写入'); }, setClipboardData(options) { copied = options.data; } });
+  page.onLoad();
+  assert.equal(page.data.visibleRows.length, 2);
+  assert.equal(page.data.visibleRows[0].balance, '0.00');
+  page.onExpenseDetail({ currentTarget: { dataset: { id: '1' } } });
+  assert.equal(page.data.detail.expenses[0].shares[2].invited, true);
+  assert.equal(page.data.detail.expenses[0].shares[2].amount, '0.00');
+  page.onCloseDetail();
+  assert.equal(page.data.detail, null);
+  page.onAccountDetail({ currentTarget: { dataset: { index: 0 } } });
+  const details = page.data.detail.expenses;
+  assert.equal(details.reduce((sum, item) => sum + Math.round(Number(item.share) * 100), 0), 100);
+  assert.equal(details.reduce((sum, item) => sum + Math.round(Number(item.paid) * 100), 0), 100);
+  page.onScreenshot();
+  assert.equal(page.data.screenshotMode, true);
+  assert.equal(page.data.detail, null);
+  page.onScreenshot();
+  page.onCopy();
+  assert.ok(!copied.includes('丙家'));
+  const personal = loadPage('pages/tools/aa-ledger/index.js', { getStorageSync: () => ({ ...stored, settlementMode: 'personal' }) });
+  personal.onLoad();
+  assert.equal(personal.data.visibleRows.length, 3);
+  assert.equal(personal.data.visibleRows.some((row) => row.name === '丙'), false);
+  personal.onAccountDetail({ currentTarget: { dataset: { index: 1 } } });
+  assert.equal(personal.data.detail.expenses[0].shares.length, 0);
+  assert.equal(personal.data.detail.expenses[0].paid, '0.33');
+});
+
 test('受邀成员设置可取消，失败不覆盖，保存后名单与分摊人数分开展示', () => {
   let stored = { version: 1, title: '聚餐', members: ['甲', '乙', '长辈'], expenses: [{ id: '1', note: '午餐', cents: 12000, payer: 0, participants: [0, 1, 2] }] };
   let fail = false;
