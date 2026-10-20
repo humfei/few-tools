@@ -5,7 +5,7 @@ const { buildGroups, nextGroupName, assignGroup, hitGroup } = require('../minipr
 test('自动家庭不重名，成员重排和空家庭移除不改变自动家庭颜色', () => {
   const draft = [{ name: '甲', family: '家庭2', free: true }, { name: '乙', family: '家庭1' }];
   const groups = buildGroups(draft, ['家庭3']);
-  assert.equal(nextGroupName(groups.map((group) => group.name)), '家庭4');
+  assert.equal(nextGroupName(groups.map((group) => group.name)), '青松组');
   assert.equal(new Set(groups.map((group) => group.color)).size, 3);
   assert.equal(buildGroups([draft[0]])[0].color, groups[1].color);
   assert.deepEqual(buildGroups(draft.slice().reverse()).map((group) => group.color), groups.slice(0, 2).map((group) => group.color));

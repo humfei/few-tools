@@ -6,5 +6,5 @@
     <block wx:else><view class="tool-label">推算方向</view><radio-group class="direction" bindchange="onDirection"><label><radio value="after" checked="{{direction === 'after'}}" color="#b94f2b" />往后</label><label><radio value="before" checked="{{direction === 'before'}}" color="#b94f2b" />往前</label></radio-group><view class="tool-label">天数</view><input class="tool-field" type="number" maxlength="5" value="{{count}}" bindinput="onCount" /></block>
   </view>
   <view class="tool-error" wx:if="{{error}}">{{error}}</view><view class="tool-result" wx:if="{{result}}"><view class="tool-kicker">计算结果</view><view class="tool-number">{{result}}</view><view class="tool-note">{{caption}}</view><button class="button button-secondary tool-submit" bindtap="onCopy">复制结果</button></view>
-  <view class="tool-note">按公历自然日计算，包含周末和节假日；支持 1900–2100 年。日期间隔显示绝对天数，并注明先后顺序。</view>
+  <view class="tool-note">包含周末和节假日</view>
 </view>

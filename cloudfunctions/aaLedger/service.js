@@ -1,3 +1,4 @@
+const { shareLedger } = require('./share-ledger');
 const crypto = require('node:crypto');
 const { restoreLedger, summarize } = require('./ledger');
 const COLLECTION = 'aa_data';
@@ -14,7 +15,7 @@ function cleanLedger(value) {
     if (item.paidAt !== undefined) expense.paidAt = item.paidAt;
     return expense;
   }) };
-  for (const key of ['settlementMode', 'familyNames', 'freeMembers']) if (source[key] !== undefined) ledger[key] = source[key];
+  for (const key of ['settlementMode', 'familyNames', 'freeMembers', 'familyRepresentatives']) if (source[key] !== undefined) ledger[key] = source[key];
   summarize(ledger);
   return ledger;
 }
@@ -28,43 +29,152 @@ async function read(doc) {
   }
 }
 
+function bookSummary(id, state) {
+  return { id, revision: state.revision, title: state.ledger.title, members: state.ledger.members.length,
+    expenses: state.ledger.expenses.length, total: state.ledger.expenses.reduce((sum, item) => sum + item.cents, 0), updatedAt: state.updatedAt || 0 };
+}
+
 function createHandler(db) {
   return async (event = {}, context = {}) => {
     try {
       if (context.APPID !== APPID || !context.OPENID) fail('AUTH', '请从几样工具小程序打开');
       const owner = hash(context.OPENID);
-      const ownerId = `owner_${owner}`;
+      const legacyId = `owner_${owner}`;
+      const catalogId = `catalog_${owner}`;
+      const ledgerId = event.ledgerId === undefined ? 'legacy' : event.ledgerId;
+      if (ledgerId !== 'legacy' && (typeof ledgerId !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(ledgerId))) fail('INVALID', '账本不存在');
+      const ownerId = ledgerId === 'legacy' ? legacyId : `book_${owner}_${ledgerId}`;
+      if (event.action === 'list') {
+        const [catalog, legacy] = await Promise.all([
+          read(db.collection(COLLECTION).doc(catalogId)), read(db.collection(COLLECTION).doc(legacyId)),
+        ]);
+        const books = (await Promise.all((catalog && catalog.books || []).map(async (item) => {
+          if (Number.isSafeInteger(item.revision)) return item;
+          const state = await read(db.collection(COLLECTION).doc(`book_${owner}_${item.id}`));
+          return state && state.ledger && !state.deleted ? bookSummary(item.id, state) : null;
+        }))).filter(Boolean);
+        if (legacy && legacy.ledger) books.push(bookSummary('legacy', legacy));
+        books.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+        return { ok: true, data: { books, legacyRevision: legacy ? legacy.revision : 0 } };
+      }
       const ref = db.collection(COLLECTION).doc(ownerId);
       if (event.action === 'load') {
         const state = await read(ref);
+        if ((state && state.deleted) || (ledgerId !== 'legacy' && (!state || !state.ledger))) fail('NOT_FOUND', '这本账本不存在，请返回我的账本');
         return { ok: true, data: { ledger: state && state.ledger || null, revision: state ? state.revision : 0, shareToken: state && state.shareToken || '' } };
       }
-      if (event.action === 'viewShare') {
+      if (['viewShare', 'claimOptions', 'requestClaim', 'renameSelf'].includes(event.action)) {
         if (!/^[a-f0-9]{48}$/.test(event.token || '')) fail('SHARE', '结算单链接无效或已撤销');
         const snapshot = await read(db.collection(COLLECTION).doc(`share_${hash(event.token)}`));
         if (!snapshot) fail('SHARE', '结算单链接无效或已撤销');
         const state = await read(db.collection(COLLECTION).doc(snapshot.ownerId));
-        if (!state || state.shareToken !== event.token) fail('SHARE', '该结算单已撤销或已生成新的分享');
-        return { ok: true, data: { ledger: snapshot.ledger, createdAt: snapshot.createdAt } };
+        if (!state || !state.ledger || state.shareToken !== event.token) fail('SHARE', '该结算单已撤销或已生成新的分享');
+        const owns = snapshot.ownerId === legacyId || snapshot.ownerId.startsWith(`book_${owner}_`);
+        const identity = (state.claims || {})[owner];
+        if (event.action === 'renameSelf') {
+          const name = typeof event.name === 'string' ? event.name.trim() : '';
+          if (!name || name.length > 12) fail('INVALID', '名字请填写 1–12 字');
+          const result = await db.runTransaction(async (tx) => {
+            const doc = tx.collection(COLLECTION).doc(snapshot.ownerId);
+            const latest = await read(doc);
+            if (!latest || !latest.ledger || latest.shareToken !== event.token) fail('SHARE', '分享已停止，请重新打开');
+            const claim = (latest.claims || {})[owner];
+            if (!claim || claim.status !== 'confirmed') fail('CLAIM', '请先让记账人确认身份');
+            const members = latest.ledger.members.slice();
+            if (!Number.isInteger(claim.index) || claim.index < 0 || claim.index >= members.length) fail('CLAIM', '成员信息已变更，请联系记账人');
+            if (members.some((item, index) => index !== claim.index && item === name)) fail('INVALID', '这个名字已有人使用');
+            if (members[claim.index] === name) return { name };
+            members[claim.index] = name;
+            const next = { ...latest, ledger: cleanLedger({ ...latest.ledger, members }), revision: latest.revision + 1, updatedAt: Date.now(), requestId: '', digest: '' };
+            delete next._id;
+            const bookMatch = /^book_([a-f0-9]{64})_(.+)$/.exec(snapshot.ownerId);
+            const catalogDoc = bookMatch ? tx.collection(COLLECTION).doc(`catalog_${bookMatch[1]}`) : null;
+            const catalog = catalogDoc ? await read(catalogDoc) : null;
+            await doc.set({ data: next });
+            if (catalogDoc) await catalogDoc.set({ data: { books: [...(catalog && catalog.books || []).filter((item) => item.id !== bookMatch[2]), bookSummary(bookMatch[2], next)] } });
+            // 已分享的结算单保留当时的姓名与金额；重新分享时使用新名称。
+            return { name };
+          });
+          return { ok: true, data: result };
+        }
+        if (event.action === 'viewShare') {
+          const confirmed = identity && identity.status === 'confirmed';
+          const invited = confirmed && ((state.ledger.freeMembers || []).includes(identity.index) || (snapshot.ledger.freeMembers || []).includes(identity.index));
+          const hideInvited = !owns && (!confirmed || invited);
+          return { ok: true, data: { ledger: hideInvited ? shareLedger(snapshot.ledger) : snapshot.ledger, createdAt: snapshot.createdAt, hideInvited,
+            identity: { status: owns ? 'owner' : identity ? identity.status : 'unclaimed', code: !owns && identity && identity.status === 'pending' ? identity.code : '' } } };
+        }
+        if (event.action === 'claimOptions') {
+          return { ok: true, data: { members: state.ledger.members.map((name, index) => ({ name, index })) } };
+        }
+        const result = await db.runTransaction(async (tx) => {
+          const doc = tx.collection(COLLECTION).doc(snapshot.ownerId);
+          const latest = await read(doc);
+          if (!latest || !latest.ledger || latest.shareToken !== event.token) fail('SHARE', '分享已停止，请重新打开');
+          if (!Number.isInteger(event.index) || event.index < 0 || event.index >= latest.ledger.members.length) fail('INVALID', '请选择成员');
+          const claims = latest.claims || {};
+          if (claims[owner] && claims[owner].status === 'confirmed') fail('CLAIM', '已确认身份，如需更改请联系记账人');
+          if (claims[owner] && claims[owner].status === 'pending' && claims[owner].index === event.index) return { code: claims[owner].code };
+          if (!claims[owner] && Object.keys(claims).length >= 100) fail('CLAIM', '申请较多，请联系记账人');
+          let code;
+          do { code = String(crypto.randomInt(100000, 1000000)); } while (Object.values(claims).some((item) => item.status === 'pending' && item.code === code));
+          claims[owner] = { id: crypto.randomBytes(12).toString('hex'), index: event.index, status: 'pending', code };
+          await doc.update({ data: { claims } });
+          return { code };
+        });
+        return { ok: true, data: result };
       }
-      if (!['save', 'share', 'revoke'].includes(event.action)) fail('ACTION', '不支持的操作');
+      if (['bindings', 'reviewClaim'].includes(event.action)) {
+        const result = await db.runTransaction(async (tx) => {
+          const doc = tx.collection(COLLECTION).doc(ownerId);
+          const state = await read(doc);
+          if (!state || !state.ledger) fail('NOT_FOUND', '账本不存在');
+          const claims = state.claims || {};
+          if (event.action === 'reviewClaim') {
+            const entry = Object.values(claims).find((item) => item.id === event.claimId);
+            if (!entry || !['confirm', 'reject', 'revoke'].includes(event.decision)) fail('CLAIM', '申请已失效，请刷新');
+            if (event.decision === 'confirm') {
+              if (entry.status !== 'pending' && entry.status !== 'confirmed') fail('CLAIM', '申请已失效，请刷新');
+              if (Object.values(claims).some((item) => item.id !== entry.id && item.index === entry.index && item.status === 'confirmed')) fail('CLAIM', '这位成员已关联其他账号，请先解除原关联');
+              entry.status = 'confirmed';
+            } else entry.status = 'rejected';
+            await doc.update({ data: { claims } });
+          }
+          return { claims: Object.values(claims).filter((item) => item.status !== 'rejected').map((item) => ({ id: item.id, name: state.ledger.members[item.index], status: item.status, code: item.code })) };
+        });
+        return { ok: true, data: result };
+      }
+      const writing = event.action === 'save' || event.action === 'delete';
+      if (!['save', 'share', 'revoke', 'delete'].includes(event.action)) fail('ACTION', '不支持的操作');
       if (!Number.isSafeInteger(event.revision) || event.revision < 0) fail('INVALID', '账本版本无效');
       let ledger;
-      if (event.action === 'save') {
+      if (writing) {
         if (!/^[a-zA-Z0-9-]{8,100}$/.test(event.requestId || '')) fail('INVALID', '保存请求无效');
-        try { ledger = cleanLedger(event.ledger); } catch (error) { fail('INVALID', error.message); }
+        try { ledger = event.action === 'delete' ? null : cleanLedger(event.ledger); } catch (error) { fail('INVALID', error.message); }
       }
       const result = await db.runTransaction(async (tx) => {
         const doc = tx.collection(COLLECTION).doc(ownerId);
         const state = await read(doc) || { revision: 0, ledger: null, shareToken: '' };
-        const digest = event.action === 'save' ? hash(JSON.stringify(ledger)) : '';
-        if (event.action === 'save' && state.requestId === event.requestId && state.digest === digest) return { ledger: state.ledger, revision: state.revision, shareToken: state.shareToken };
-        if (state.revision !== event.revision) fail('CONFLICT', '云端账本已在另一设备更新，请先重新加载云端账本');
-        if (event.action === 'save') {
+        const digest = writing ? hash(JSON.stringify(ledger)) : '';
+        if (writing && state.requestId === event.requestId && state.digest === digest) return { ledger: state.ledger, revision: state.revision, shareToken: state.shareToken };
+        if (state.deleted || (event.action === 'delete' && !state.ledger)) fail('NOT_FOUND', '这本账本已删除或不存在');
+        if (state.revision !== event.revision) fail('CONFLICT', '这本账本有新的修改，请重新打开后再试');
+        if (writing) {
+          // 目录和账本在同一事务内保存，避免成功记账却无法在列表找到。
+          const catalogDoc = tx.collection(COLLECTION).doc(catalogId);
+          const catalog = ledgerId !== 'legacy' ? await read(catalogDoc) : null;
+          const books = catalog && catalog.books || [];
+          if (ledgerId !== 'legacy' && ledger && !books.some((item) => item.id === ledgerId) && books.length >= 500) fail('INVALID', '最多保存 500 本账本');
           const next = { ...state, ledger, revision: state.revision + 1, requestId: event.requestId, digest, updatedAt: Date.now() };
           delete next._id;
           if (ledger === null) next.shareToken = '';
+          if (event.action === 'delete') next.deleted = true;
           await doc.set({ data: next });
+          if (ledgerId !== 'legacy') {
+            const entries = books.filter((item) => item.id !== ledgerId);
+            if (ledger) entries.push(bookSummary(ledgerId, next));
+            await catalogDoc.set({ data: { books: entries } });
+          }
           return { ledger, revision: next.revision, shareToken: next.shareToken };
         }
         if (event.action === 'revoke') {
@@ -80,9 +190,9 @@ function createHandler(db) {
       });
       return { ok: true, data: result };
     } catch (error) {
-      const known = ['AUTH', 'INVALID', 'CONFLICT', 'SHARE', 'EMPTY', 'ACTION'].includes(error.code);
+      const known = ['AUTH', 'INVALID', 'CONFLICT', 'SHARE', 'EMPTY', 'ACTION', 'NOT_FOUND', 'CLAIM'].includes(error.code);
       if (!known) console.error('AA cloud operation failed', error.code || error.errCode || 'UNKNOWN');
-      return { ok: false, code: known ? error.code : 'SERVER', message: known ? error.message : '云端暂时不可用，请稍后重试' };
+      return { ok: false, code: known ? error.code : 'SERVER', message: known ? error.message : '暂时无法打开账本，请稍后重试' };
     }
   };
 }

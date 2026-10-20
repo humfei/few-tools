@@ -65,6 +65,7 @@ function restoreLedger(value) {
     ledger.settlementMode = configured.settlementMode;
     if (configured.familyNames) ledger.familyNames = configured.familyNames;
   }
+  if (value.familyRepresentatives !== undefined) ledger.familyRepresentatives = configureRepresentatives(ledger, value.familyRepresentatives).familyRepresentatives;
   ledger.expenses = value.expenses.map((expense) => {
     validateExpense(expense, ledger.members.length);
     return { ...expense, participants: expense.participants.slice() };
@@ -101,10 +102,11 @@ function summarize(ledger) {
   let accounts = members;
   if (ledger.settlementMode === 'family') {
     const { familyNames } = configureSettlement(ledger, 'family', ledger.familyNames);
+    const representatives = configureRepresentatives(ledger, ledger.familyRepresentatives).familyRepresentatives;
     accounts = [];
     members.forEach((member, index) => {
       let family = accounts.find((item) => item.name === familyNames[index]);
-      if (!family) { family = { name: familyNames[index], paid: 0, share: 0, balance: 0, people: [] }; accounts.push(family); }
+      if (!family) { family = { name: familyNames[index], representative: ledger.members[representatives.find((i) => familyNames[i] === familyNames[index])], paid: 0, share: 0, balance: 0, people: [] }; accounts.push(family); }
       family.paid += member.paid;
       family.share += member.share;
       family.balance += member.balance;
@@ -135,8 +137,17 @@ function configureSettlement(ledger, mode, names) {
   if (mode === 'family' || names !== undefined) {
     if (!Array.isArray(names) || names.length !== ledger.members.length || names.some((name) => typeof name !== 'string' || !name.trim() || Array.from(name.trim()).length > 12)) throw new Error('请为每位成员填写所属家庭，家庭名称为 1–12 个字');
     next.familyNames = names.map((name) => name.trim());
+    if (JSON.stringify(next.familyNames) !== JSON.stringify(ledger.familyNames)) delete next.familyRepresentatives;
   }
   return next;
+}
+
+function configureRepresentatives(ledger, indices) {
+  if (ledger.settlementMode !== 'family') return ledger;
+  const families = [...new Set(ledger.familyNames)];
+  const selected = indices === undefined ? families.map((family) => ledger.familyNames.indexOf(family)) : indices;
+  if (!Array.isArray(selected) || selected.length !== families.length || selected.some((i) => !Number.isInteger(i) || i < 0 || i >= ledger.members.length) || new Set(selected.map((i) => ledger.familyNames[i])).size !== families.length) throw new Error('请为每个家庭选择一位结算负责人');
+  return { ...ledger, familyRepresentatives: selected.slice() };
 }
 
 function validateFreeMembers(indices, count) {
@@ -152,4 +163,4 @@ function configureFreeMembers(ledger, indices) {
   return next;
 }
 
-module.exports = { STORAGE_KEY, amountToCents, money, createLedger, validateExpense, restoreLedger, summarize, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers, expenseShares };
+module.exports = { STORAGE_KEY, amountToCents, money, createLedger, validateExpense, restoreLedger, summarize, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers, expenseShares, configureRepresentatives };

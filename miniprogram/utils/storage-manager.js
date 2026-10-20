@@ -3,7 +3,7 @@ const { STORAGE_KEY: scoreKey } = require('./big-two');
 const { STORAGE_KEY: orderKey } = require('./tool-order');
 
 const RECORDS = [
-  { id: 'aa-ledger', key: ledgerKey, name: 'AA账本本地备份', detail: '旧版本地账本备份（不包含云端账本和分享结算单）' },
+  { id: 'aa-ledger', key: ledgerKey, name: '旧版 AA 账本', detail: '这台手机上的旧账本（不影响当前账本和分享）' },
   { id: 'big-two', key: scoreKey, name: '锄大地记分', detail: '玩家昵称、当前轮次与全部历史对局' },
   { id: 'tool-order', key: orderKey, name: '首页工具排序', detail: '自定义工具顺序，清空后恢复默认排列' },
 ];

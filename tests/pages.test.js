@@ -6,47 +6,45 @@ const { createRequire } = require('node:module');
 const { Script } = require('node:vm');
 
 // 仅模拟平台接口以验证页面逻辑；不替代微信开发者工具和真机测试。
-test('家庭不用命名即可建账，拖动到新组保留受邀设置，取消编辑不改云端', async () => {
+test('家庭批量点选分配保留受邀身份，取消不保存，只读不能调整', async () => {
   let stored;
-  const board = { left: 0, right: 400, top: 0, bottom: 600 };
-  const rects = [
-    { left: 10, right: 390, top: 10, bottom: 130, dataset: { family: '家庭1' } },
-    { left: 10, right: 390, top: 150, bottom: 270, dataset: { family: '家庭2' } },
-  ];
   const page = loadPage('pages/tools/aa-ledger/index.js', {
     setStorageSync(key, value) { stored = structuredClone(value); },
-    createSelectorQuery() { return { select() { return this; }, selectAll() { return this; }, boundingClientRect() { return this; }, fields() { return this; }, exec(callback) { callback([board, rects]); } }; },
   });
+  const member = (index) => ({ currentTarget: { dataset: { index } } });
+  const family = (name) => ({ currentTarget: { dataset: { family: name } } });
   page.setData({ titleInput: '出游' });
   page.onField({ currentTarget: { dataset: { field: 'namesInput' } }, detail: { value: '甲，乙，长辈' } });
   page.onDraftMode({ detail: { value: 'family' } });
   page.onFreeMembers({ detail: { value: ['2'] } });
+  page.onSelectFamilyMember(member(1));
+  page.onSelectFamilyMember(member(2));
+  assert.equal(page.data.selectedCount, 2);
   page.onAddFamily();
-  page.onDragStart({ currentTarget: { dataset: { index: 1 } }, touches: [{ clientX: 70, clientY: 70 }] });
-  page.onDragMove({ touches: [{ clientX: 80, clientY: 200 }] });
-  assert.equal(page.data.dragTarget, '家庭2');
-  page.onDragEnd();
-  assert.equal(page.data.familyDraft[1].family, '家庭2');
-  assert.equal(page.data.dragIndex, -1);
+  page.onAssignFamily(family('不存在'));
+  assert.equal(page.data.selectedCount, 2);
+  page.onAssignFamily(family('晴川组'));
+  assert.equal(page.data.selectedCount, 0);
   await page.onCreate();
-  assert.deepEqual(stored.familyNames, ['家庭1', '家庭2', '家庭1']);
+  assert.deepEqual(stored.familyNames, ['青松组', '晴川组', '晴川组']);
   assert.deepEqual(stored.freeMembers, [2]);
   page.onConfigure();
-  page.moveToFamily(0, '家庭2');
+  page.onSelectFamilyMember(member(0));
+  page.onAssignFamily(family('晴川组'));
   page.onCancelConfiguration();
-  assert.equal(stored.familyNames[0], '家庭1');
   page.onConfigure();
-  assert.equal(page.data.familyDraft[0].family, '家庭1');
-  page.onDragStart({ currentTarget: { dataset: { index: 0 } }, touches: [{ clientX: 70, clientY: 70 }] });
-  page.onDragMove({ touches: [{ clientX: 80, clientY: 200 }] });
-  page.onDragCancel();
-  assert.equal(page.data.familyDraft[0].family, '家庭1');
-  page.onDragStart({ currentTarget: { dataset: { index: 0 } }, touches: [{ clientX: 70, clientY: 70 }] });
-  page.onDragMove({ touches: [{ clientX: 80, clientY: 590 }] });
-  assert.equal(page.data.groupScrollTop, 18);
-  page.onHide();
-  assert.equal(page.dragScrollTimer, null);
-  assert.equal(page.data.dragIndex, -1);
+  assert.equal(page.data.familyDraft[0].family, '青松组');
+  page.onSelectFamilyMember(member(0));
+  page.onSelectFamilyMember(member(0));
+  assert.equal(page.data.selectedCount, 0);
+  page.onSelectFamilyMember(member(0));
+  page.onClearFamilySelection();
+  assert.equal(page.data.selectedCount, 0);
+  page.setData({ readOnly: true });
+  page.onSelectFamilyMember(member(0));
+  page.onAssignFamily(family('晴川组'));
+  assert.equal(page.data.familyDraft[0].family, '青松组');
+  assert.equal(page.data.selectedCount, 0);
 });
 
 test('结算隐藏双零项但保留已平项，明细含受邀成员且家庭汇总可追溯', async () => {
@@ -68,10 +66,7 @@ test('结算隐藏双零项但保留已平项，明细含受邀成员且家庭�
   const details = page.data.detail.expenses;
   assert.equal(details.reduce((sum, item) => sum + Math.round(Number(item.share) * 100), 0), 100);
   assert.equal(details.reduce((sum, item) => sum + Math.round(Number(item.paid) * 100), 0), 100);
-  page.onScreenshot();
-  assert.equal(page.data.screenshotMode, true);
-  assert.equal(page.data.detail, null);
-  page.onScreenshot();
+  page.onCloseDetail();
   page.onCopy();
   assert.ok(!copied.includes('丙家'));
   const personal = loadPage('pages/tools/aa-ledger/index.js', { getStorageSync: () => ({ ...stored, settlementMode: 'personal' }) });
@@ -157,7 +152,7 @@ test('已有AA账本切换家庭结算可取消，保存失败保留原模式，
   assert.equal(page.data.settlementMode, 'personal');
   page.onConfigure();
   page.onDraftMode({ detail: { value: 'family' } });
-  assert.equal(page.data.familyDraft[0].family, '家庭1');
+  assert.equal(page.data.familyDraft[0].family, '青松组');
   ['甲家', '甲家', '丙家'].forEach((value, index) => page.onFamilyInput({ currentTarget: { dataset: { index } }, detail: { value } }));
   fail = true;
   await page.onSaveConfiguration();
@@ -167,12 +162,12 @@ test('已有AA账本切换家庭结算可取消，保存失败保留原模式，
   await page.onSaveConfiguration();
   assert.equal(page.data.settlementMode, 'family');
   assert.equal(page.data.rows[0].share, '60.00');
-  assert.equal(page.data.transfers[0].from, '丙家');
-  assert.equal(page.data.transfers[0].to, '甲家');
+  assert.equal(page.data.transfers[0].from, '丙');
+  assert.equal(page.data.transfers[0].to, '甲');
   assert.equal(page.data.transfers[0].amount, '30.00');
   assert.equal(page.ledger.expenses[0].id, '1');
   page.onCopy();
-  assert.ok(copied.includes('丙家 → 甲家：¥30.00'));
+  assert.ok(copied.includes('丙 → 甲：¥30.00'));
   const reopened = loadPage('pages/tools/aa-ledger/index.js', api);
   await reopened.onLoad();
   assert.equal(reopened.data.settlementMode, 'family');
@@ -468,6 +463,8 @@ function loadPage(relativePath, wx) {
   page.setData = (value) => Object.assign(page.data, value);
   if (relativePath === 'pages/tools/aa-ledger/index.js') {
     // 既有页面行为测试使用仓库替身；这些存储 mock 仅充当测试云端。
+    const originalLoad = page.onLoad;
+    page.onLoad = (options = { id: 'legacy' }) => originalLoad.call(page, options);
     const api = wx || {};
     let revision = 0;
     page.revision = 0;
@@ -725,4 +722,25 @@ test('撤销与删除遵守取消确认，删除历史不影响当前轮次', ()
   page.onArchive();
   page.onDelete({ currentTarget: { dataset: {} } });
   assert.equal(page.data.history.length, 0);
+});
+
+
+test('逐项建账先选家庭再填成员，负责人跟随单选保存，转账使用负责人姓名', async () => {
+  let stored;
+  const p = loadPage('pages/tools/aa-ledger/index.js', { setStorageSync(key, value) { stored = structuredClone(value); } });
+  p.setData({ titleInput: '旅行' });
+  p.onDraftMode({ detail: { value: 'family' } });
+  const add = (family) => p.onAddDraftMember({ currentTarget: { dataset: { family } } });
+  const name = (index, value) => p.onDraftName({ currentTarget: { dataset: { index } }, detail: { value } });
+  add('家庭1'); name(0, '甲');
+  add('家庭1'); name(1, '乙');
+  p.onAddFamily(); add('家庭2'); name(2, '丙');
+  p.onRepresentative({ detail: { value: '1' } });
+  await p.onCreate();
+  assert.deepEqual(stored.familyRepresentatives, [1, 2]);
+  p.ledger.expenses = [{ id: 'test', note: '晚餐', cents: 9000, payer: 0, participants: [0, 1, 2] }];
+  p.render();
+  assert.equal(p.data.transfers[0].from, '丙');
+  assert.equal(p.data.transfers[0].to, '乙');
+  assert.equal(p.data.transfers[0].amount, '30.00');
 });
