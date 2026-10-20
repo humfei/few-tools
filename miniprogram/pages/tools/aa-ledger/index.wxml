@@ -50,12 +50,7 @@
   </view>
   <block wx:if="{{!listMode}}">
   <view class="helper-text" wx:if="{{readOnly && ready && !loading && !blocked}}">{{memberView ? '更新于' : '分享于'}} {{snapshotTime}}</view>
-  <view class="identity-banner" wx:if="{{readOnly && ready && !loading && !blocked}}">
-    <block wx:if="{{identity.status === 'pending'}}"><view>等待记账人确认 · {{identity.code}}</view><view class="helper-text">请把确认码告诉记账人</view><button class="text-button" bindtap="onRetry">查看确认结果</button></block>
-    <text wx:elif="{{identity.status === 'confirmed' || identity.status === 'owner'}}">身份已确认</text>
-    <button wx:else class="text-button" bindtap="onClaimOpen">选择我是名单里的哪一位 ›</button>
-    <button wx:if="{{identity.status === 'confirmed'}}" class="text-button" bindtap="onRenameSelf">修改我的名称</button><button wx:if="{{identity.canRenameGroup}}" class="text-button" bindtap="onRenameGroup">修改组名</button>
-  </view>
+  <button class="identity-entry" wx:if="{{readOnly && ready && !loading && !blocked && identity.status !== 'owner'}}" bindtap="onIdentityOpen"><text>我在这本账里</text><view>{{identity.status === 'confirmed' ? '我的信息' : identity.status === 'pending' ? '等待确认' : '选择自己'}} <text>›</text></view></button>
   <block wx:if="{{!blocked && !loading}}">
     <view class="surface setup" wx:if="{{!ready}}">
       <view class="eyebrow">AA / 共同开销</view><view class="setup-title">新建账本</view>
@@ -114,6 +109,11 @@
   </block>
   <button class="button button-secondary wide" wx:if="{{readOnly}}" bindtap="onOwnLedger">打开我的账本</button>
   </block>
+  <view class="detail-mask" wx:if="{{identityPanel}}" bindtap="onIdentityClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove">
+    <view class="detail-heading"><view>{{identity.status === 'pending' ? '请记账人确认是你' : '我的信息'}}</view><button class="text-button" bindtap="onIdentityClose">关闭</button></view>
+    <block wx:if="{{identity.status === 'pending'}}"><view class="identity-code">{{identity.code}}</view><view class="identity-note">把确认码发给记账人，确认后这本账会出现在你的账本列表中。</view><view class="actions"><button class="button button-secondary" bindtap="onCopyClaimCode">复制确认码</button><button class="button button-primary" bindtap="onIdentityRefresh">查看确认结果</button></view></block>
+    <block wx:elif="{{identity.status === 'confirmed'}}"><button class="identity-option" bindtap="onRenameSelf"><text>我的名字</text><text>修改 ›</text></button><button wx:if="{{identity.canRenameGroup}}" class="identity-option" bindtap="onRenameGroup"><view><view>我的组名</view><view class="identity-group">{{identity.groupName}}</view></view><text>修改 ›</text></button></block>
+  </view></view>
   <view class="detail-mask" wx:if="{{sharePanel}}" bindtap="onCloseShare" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove"><view class="detail-heading">分享结算单</view><view class="helper-text">好友可查看姓名和账目，不能修改。</view><view class="actions"><button class="button button-secondary" bindtap="onCloseShare">取消</button><button class="button button-primary" open-type="share">分享</button></view></view></view>
   <view class="detail-mask" wx:if="{{claimPanel}}" bindtap="onClaimClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove"><view class="detail-heading">选择自己</view><scroll-view class="detail-scroll" scroll-y><radio-group bindchange="onClaimSelect"><label class="claim-option" wx:for="{{claimChoices}}" wx:key="index"><radio value="{{item.index}}" checked="{{claimIndex === item.index}}" color="#b94f2b" />{{item.name}}</label></radio-group></scroll-view><view class="actions"><button class="button button-secondary" bindtap="onClaimClose">取消</button><button class="button button-primary" disabled="{{claimIndex < 0 || busy}}" bindtap="onClaimSubmit">请记账人确认</button></view></view></view>
   <view class="detail-mask" wx:if="{{bindingsPanel}}" bindtap="onBindingsClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove"><view class="detail-heading"><view>成员认领</view><button class="text-button" bindtap="onBindingsClose">关闭</button></view><scroll-view class="detail-scroll" scroll-y><view class="empty" wx:if="{{!bindings.length}}">暂时没有认领申请</view><view class="binding-row" wx:for="{{bindings}}" wx:key="id"><view class="binding-title">{{item.name}}<text>{{item.status === 'confirmed' ? '已确认' : '确认码 ' + item.code}}</text></view><view class="actions"><block wx:if="{{item.status === 'pending'}}"><button class="button button-secondary" data-id="{{item.id}}" data-decision="reject" bindtap="onReviewClaim">拒绝</button><button class="button button-primary" data-id="{{item.id}}" data-decision="confirm" bindtap="onReviewClaim">核对并确认</button></block><button wx:else class="text-button" data-id="{{item.id}}" data-decision="revoke" bindtap="onReviewClaim">解除该成员</button></view></view></scroll-view></view></view>

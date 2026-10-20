@@ -117,6 +117,41 @@ function page(api, cloudRequest) {
   return result;
 }
 
+test('身份入口按状态展示，待确认不能重复认领，确认后仅本人信息可编辑', async () => {
+  const calls = [];
+  const copied = [];
+  const p = page({ setClipboardData: (value) => copied.push(value.data), showToast() {} }, async (action) => {
+    calls.push(action);
+    return { members: [{ index: 0, name: '小林' }], code: '123456' };
+  });
+  p.options = { share: 'a'.repeat(48) };
+  p.setData({ readOnly: true, identity: { status: 'unclaimed' } });
+  await p.onIdentityOpen();
+  assert.equal(p.data.claimPanel, true);
+  p.setData({ claimIndex: 0 });
+  await p.onClaimSubmit();
+  assert.equal(p.data.claimPanel, false);
+  assert.equal(p.data.identityPanel, true);
+  p.onCopyClaimCode();
+  assert.deepEqual(copied, ['123456']);
+  await p.onClaimOpen();
+  await p.onClaimSubmit();
+  assert.deepEqual(calls, ['claimOptions', 'requestClaim']);
+  p.onRetry = async () => p.setData({ identity: { status: 'confirmed' } });
+  await p.onIdentityRefresh();
+  assert.equal(p.data.identityPanel, true);
+  p.onCopyClaimCode();
+  assert.equal(copied.length, 1);
+  p.onIdentityClose();
+  assert.equal(p.data.identityPanel, false);
+  p.onRetry = async () => p.setData({ identity: { status: 'unclaimed' } });
+  await p.onIdentityRefresh();
+  assert.equal(p.data.identityPanel, false);
+  p.setData({ identity: { status: 'owner' } });
+  await p.onIdentityOpen();
+  assert.equal(p.data.identityPanel, false);
+});
+
 test('改名弹窗仅确认成员可用，取消和无效输入不保存，失败不提示成功', async () => {
   const modals = [];
   const toasts = [];
@@ -415,7 +450,7 @@ test('分享页认领提交后展示确认码，身份刷新后仍只读且不�
   const calls = [];
   const p = page({}, async (action, payload) => {
     calls.push({ action, ...payload });
-    if (action === 'viewShare') return { ledger: shareLedger(source), hideInvited: true, identity: { status: 'confirmed' }, createdAt: Date.now() };
+    if (action === 'viewShare') return { ledger: shareLedger(source), hideInvited: true, identity: { status: calls.some((item) => item.action === 'requestClaim') ? 'confirmed' : 'unclaimed' }, createdAt: Date.now() };
     if (action === 'claimOptions') return { members: source.members.map((name, index) => ({ name, index })) };
     if (action === 'requestClaim') return { code: '123456' };
     assert.fail('认领不应写入账目');

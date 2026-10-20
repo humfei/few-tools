@@ -7,7 +7,7 @@ const { buildGroups, nextGroupName, assignGroup, GROUP_STYLES } = require('../..
 module.exports = (wx, settlementPage = false) => ({
   data: {
     settlementPage, listMode: false, memberView: false, books: [], identity: {}, hideInvited: true, claimPanel: false, claimChoices: [], claimIndex: -1, bindingsPanel: false, bindings: [],
-    ready: false, blocked: false, error: '', titleInput: '', namesInput: '',
+    identityPanel: false, ready: false, blocked: false, error: '', titleInput: '', namesInput: '',
     title: '', members: [], expenses: [], rows: [], transfers: [], total: '0.00',
     tab: 'expenses', editing: false, editId: '', note: '', amount: '', payer: -1, participants: [], choices: [], paymentDate: '', paymentTime: '', sortMode: 'record',
     settlementMode: 'personal', draftMode: 'personal', familyDraft: [], configuring: false, freeNames: [], freeNamesText: '',
@@ -27,7 +27,7 @@ module.exports = (wx, settlementPage = false) => ({
     // 旧版本地账本已停用，仅清理这一项，不读取或迁移到云端。
     try { wx.removeStorageSync(STORAGE_KEY); } catch (error) { /* 清理失败下次重试，不影响云端使用。 */ }
     const shared = Object.prototype.hasOwnProperty.call(options, 'share') || Object.prototype.hasOwnProperty.call(options, 'member');
-    this.setData({ loading: true, blocked: false, error: '', cloudReady: false, readOnly: shared, memberView: Object.prototype.hasOwnProperty.call(options, 'member'), detail: null });
+    this.setData({ loading: true, blocked: false, error: '', cloudReady: false, readOnly: shared, memberView: Object.prototype.hasOwnProperty.call(options, 'member'), detail: null, identityPanel: false });
     if (wx.hideShareMenu) wx.hideShareMenu();
     try {
       if (!shared && !options.id && !options.new) {
@@ -133,21 +133,40 @@ module.exports = (wx, settlementPage = false) => ({
     } else leave();
   },
   async onClaimOpen() {
-    if (this.data.busy || !this.data.readOnly) return;
+    if (this.data.busy || !this.data.readOnly || !this.options.share || ['confirmed', 'owner', 'pending'].includes(this.data.identity.status)) return;
     this.setData({ busy: true, error: '' });
     try {
       const result = await this.cloudRequest('claimOptions', { token: this.options.share });
-      this.setData({ claimChoices: result.members, claimPanel: true, claimIndex: -1 });
+      this.setData({ claimChoices: result.members, claimPanel: true, identityPanel: false, claimIndex: -1 });
     } catch (error) { this.setData({ error: error.message }); }
     finally { this.setData({ busy: false }); }
   },
   onClaimSelect(event) { this.setData({ claimIndex: Number(event.detail.value) }); },
   onClaimClose() { this.setData({ claimPanel: false }); },
+  onIdentityOpen() {
+    if (this.data.busy || this.data.loading || !this.data.readOnly || this.data.identity.status === 'owner') return;
+    if (!['confirmed', 'pending'].includes(this.data.identity.status)) return this.onClaimOpen();
+    this.setData({ identityPanel: true });
+  },
+  onIdentityClose() { this.setData({ identityPanel: false }); },
+  onCopyClaimCode() {
+    if (this.data.identity.status !== 'pending' || !this.data.identity.code) return;
+    wx.setClipboardData({ data: String(this.data.identity.code) });
+  },
+  async onIdentityRefresh() {
+    if (this.data.busy || this.data.loading) return;
+    this.setData({ identityPanel: false });
+    await this.onRetry();
+    if (this.data.blocked) return;
+    if (['confirmed', 'pending'].includes(this.data.identity.status)) this.setData({ identityPanel: true });
+    if (this.data.identity.status === 'confirmed') wx.showToast({ title: '已确认是你', icon: 'success' });
+    else if (this.data.identity.status !== 'pending') wx.showToast({ title: '请重新选择自己', icon: 'none' });
+  },
   onGroupStyle(event) { this.setData({ groupStyle: Number(event.detail.value) }); },
   onRenameGroup(event) {
     if (this.data.busy) return;
     const member = this.data.readOnly;
-    if (member && !this.data.identity.canRenameGroup) return;
+    if (member && (this.data.identity.status !== 'confirmed' || !this.data.identity.canRenameGroup)) return;
     const previous = member ? this.data.identity.groupName : event.currentTarget.dataset.family;
     if (!previous) return;
     const existing = member ? this.ledger.familyNames || [] : this.data.familyGroups.map((group) => group.name);
@@ -192,11 +211,11 @@ module.exports = (wx, settlementPage = false) => ({
     });
   },
   async onClaimSubmit() {
-    if (this.data.busy || !this.data.readOnly || this.data.claimIndex < 0) return;
+    if (this.data.busy || !this.data.readOnly || this.data.claimIndex < 0 || ['confirmed', 'owner', 'pending'].includes(this.data.identity.status)) return;
     this.setData({ busy: true, error: '' });
     try {
       const result = await this.cloudRequest('requestClaim', { token: this.options.share, index: this.data.claimIndex });
-      this.setData({ claimPanel: false, identity: { status: 'pending', code: result.code } });
+      this.setData({ claimPanel: false, identityPanel: true, identity: { status: 'pending', code: result.code } });
     } catch (error) { this.setData({ error: error.message, claimPanel: false }); }
     finally { this.setData({ busy: false }); }
   },

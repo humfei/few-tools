@@ -164,7 +164,14 @@ button.help-button { width: 48rpx; height: 48rpx; padding: 0; margin: 0; border:
 .tabs { margin-bottom: 16rpx; }
 .receipt-canvas { position: fixed; left: -2000px; top: 0; width: 750px; height: 1000px; pointer-events: none; }
 
-.identity-banner { margin: 8rpx 0 20rpx; padding: 16rpx 20rpx; border-radius: 10rpx; background: #f2eadc; font-size: 26rpx; color: #71604a; }
+button.identity-entry { display: flex; justify-content: space-between; align-items: center; gap: 20rpx; margin: 12rpx 0 24rpx; padding: 20rpx 24rpx; background: #ebe5d9; border-radius: 12rpx; font-size: 27rpx; line-height: 1.5; font-weight: normal; color: #373b34; text-align: left; }
+.identity-entry > view { color: #8c5138; font-size: 25rpx; }
+.identity-entry > view > text { margin-left: 12rpx; }
+.identity-code { padding: 28rpx 0; text-align: center; font-size: 58rpx; letter-spacing: 12rpx; font-variant-numeric: tabular-nums; color: #373b34; }
+.identity-note { margin-bottom: 28rpx; color: #82776a; font-size: 26rpx; line-height: 1.7; }
+button.identity-option { display: flex; align-items: center; justify-content: space-between; gap: 24rpx; width: 100%; margin: 0; padding: 28rpx 0; border-radius: 0; border-bottom: 1rpx solid #e2dacb; background: transparent; color: #373b34; font-size: 30rpx; line-height: 1.5; font-weight: normal; text-align: left; }
+.identity-option > text:last-child { color: #8c5138; font-size: 26rpx; flex-shrink: 0; }
+.identity-group { margin-top: 8rpx; color: #82776a; font-size: 26rpx; overflow-wrap: anywhere; }
 .claim-option { display: flex; align-items: center; min-height: 84rpx; font-size: 30rpx; gap: 14rpx; border-bottom: 1rpx solid #e6dfd3; }
 .binding-row { padding: 20rpx 0; border-bottom: 1rpx solid #e6dfd3; }
 .binding-title { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; font-size: 30rpx; }
