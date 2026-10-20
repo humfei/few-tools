@@ -29,3 +29,15 @@ test('拖动命中使用视口坐标，离开分组区和空隙不误分组', ()
   assert.equal(hitGroup(rects, board, 0, 150), '');
   assert.equal(hitGroup(rects, null, 60, 150), '');
 });
+
+
+test('组名支持多种风格，重复时选下一名称，原有山水风格不变', () => {
+  const { GROUP_STYLES, nextGroupName } = require('../miniprogram/utils/family-groups');
+  assert.equal(GROUP_STYLES.length, 5);
+  assert.equal(nextGroupName([]), '青松组');
+  for (let style = 0; style < GROUP_STYLES.length; style += 1) {
+    const first = nextGroupName([], style);
+    assert.notEqual(nextGroupName([first], style), first);
+    assert.ok(nextGroupName(GROUP_STYLES[style].names, style).length <= 12);
+  }
+});

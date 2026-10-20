@@ -1,4 +1,11 @@
 const GROUP_NAMES = ['青松组', '晴川组', '云杉组', '山岚组', '清风组', '明月组', '竹影组', '星河组', '远山组', '听雨组', '溪桥组', '海棠组', '白鹭组', '朝露组', '秋水组', '春山组', '暖阳组', '流云组', '松涛组', '望舒组'];
+const GROUP_STYLES = [
+  { name: '山水自然', names: GROUP_NAMES },
+  { name: '轻松出游', names: ['慢慢走', '去吹风', '看日落', '好天气', '逛吃队', '下一站', '不赶路', '一路笑'] },
+  { name: '美食小队', names: ['小笼包', '糯米团', '蛋挞队', '奶茶队', '烤串队', '火锅队', '糖葫芦', '小汤圆'] },
+  { name: '可爱动物', names: ['小熊队', '海獭队', '企鹅队', '柴犬队', '小鹿队', '水豚队', '猫咪队', '白鲸队'] },
+  { name: '星空宇宙', names: ['银河队', '月球队', '北斗队', '彗星队', '星云队', '极光队', '晨星队', '天琴队'] },
+];
 // 按家庭标识稳定排序，同一份账本在编辑、结算和分享中使用同一套颜色。
 const COLORS = ['#bb6542', '#497c69', '#547ea0', '#a17b35', '#8b638d', '#438a8b', '#ad6673', '#777e3f', '#86684d', '#626c9c', '#c18452', '#4b8760', '#47718c', '#9b8750', '#976f80', '#537e7e', '#ab735f', '#73845d', '#8a7465', '#7671a2'];
 
@@ -25,12 +32,13 @@ function buildGroups(draft, extra = []) {
   return names.map((name) => ({ name, color: COLORS[slots.get(name)], members: draft.map((item, memberIndex) => ({ ...item, index: memberIndex })).filter((item) => item.family === name) }));
 }
 
-function nextGroupName(names) {
-  const preset = GROUP_NAMES.find((name) => !names.includes(name));
+function nextGroupName(names, style = 0) {
+  const pool = (GROUP_STYLES[style] || GROUP_STYLES[0]).names;
+  const preset = pool.find((name) => !names.includes(name));
   if (preset) return preset;
   let index = 1;
-  while (names.includes(`家庭${index}`)) index += 1;
-  return `家庭${index}`;
+  while (names.includes(`${pool[0]}${index}`)) index += 1;
+  return `${pool[0]}${index}`;
 }
 
 function assignGroup(draft, index, family, groups) {
@@ -44,4 +52,4 @@ function hitGroup(rects, board, x, y) {
   return target ? target.dataset.family : '';
 }
 
-module.exports = { buildGroups, nextGroupName, assignGroup, hitGroup };
+module.exports = { buildGroups, nextGroupName, assignGroup, hitGroup, GROUP_STYLES };

@@ -54,6 +54,20 @@ function createHandler(db) {
           return state && state.ledger && !state.deleted ? bookSummary(item.id, state) : null;
         }))).filter(Boolean);
         if (legacy && legacy.ledger) books.push(bookSummary('legacy', legacy));
+        // 按已确认的微信身份查找参与账本，兼容此前已经建立的绑定。
+        for (let offset = 0; ; offset += 100) {
+          const result = await db.collection(COLLECTION).where({ [`claims.${owner}.status`]: 'confirmed' }).skip(offset).limit(100).get();
+          for (const state of result.data) {
+            if (!state.ledger || state.deleted || state._id === legacyId || state._id.startsWith(`book_${owner}_`)) continue;
+            const claim = state.claims[owner];
+            const hidden = (state.ledger.freeMembers || []).includes(claim.index);
+            const value = hidden ? shareLedger(state.ledger) : state.ledger;
+            const item = bookSummary(state._id, { ...state, ledger: value });
+            if (hidden) item.members -= (value.freeMembers || []).length;
+            books.push({ ...item, joined: true });
+          }
+          if (result.data.length < 100) break;
+        }
         books.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
         return { ok: true, data: { books, legacyRevision: legacy ? legacy.revision : 0 } };
       }
@@ -63,29 +77,49 @@ function createHandler(db) {
         if ((state && state.deleted) || (ledgerId !== 'legacy' && (!state || !state.ledger))) fail('NOT_FOUND', '这本账本不存在，请返回我的账本');
         return { ok: true, data: { ledger: state && state.ledger || null, revision: state ? state.revision : 0, shareToken: state && state.shareToken || '' } };
       }
-      if (['viewShare', 'claimOptions', 'requestClaim', 'renameSelf'].includes(event.action)) {
-        if (!/^[a-f0-9]{48}$/.test(event.token || '')) fail('SHARE', '结算单链接无效或已撤销');
-        const snapshot = await read(db.collection(COLLECTION).doc(`share_${hash(event.token)}`));
+      if (['viewMember', 'viewShare', 'claimOptions', 'requestClaim', 'renameSelf', 'renameGroup'].includes(event.action)) {
+        const memberAccess = event.action === 'viewMember' || (['renameSelf', 'renameGroup'].includes(event.action) && event.memberBook !== undefined);
+        if (memberAccess && !/^(owner_[a-f0-9]{64}|book_[a-f0-9]{64}_[a-zA-Z0-9-]{8,80})$/.test(event.memberBook || '')) fail('NOT_FOUND', '账本不存在');
+        if (!memberAccess && !/^[a-f0-9]{48}$/.test(event.token || '')) fail('SHARE', '结算单链接无效或已撤销');
+        const snapshot = memberAccess ? { ownerId: event.memberBook } : await read(db.collection(COLLECTION).doc(`share_${hash(event.token)}`));
         if (!snapshot) fail('SHARE', '结算单链接无效或已撤销');
         const state = await read(db.collection(COLLECTION).doc(snapshot.ownerId));
-        if (!state || !state.ledger || state.shareToken !== event.token) fail('SHARE', '该结算单已撤销或已生成新的分享');
+        if (!state || !state.ledger || state.deleted || (!memberAccess && state.shareToken !== event.token)) fail('SHARE', '该结算单已撤销或已生成新的分享');
         const owns = snapshot.ownerId === legacyId || snapshot.ownerId.startsWith(`book_${owner}_`);
         const identity = (state.claims || {})[owner];
-        if (event.action === 'renameSelf') {
+        if (memberAccess) {
+          if (!identity || identity.status !== 'confirmed') fail('CLAIM', '你已不在这本账本的成员中');
+          snapshot.ledger = state.ledger;
+          snapshot.createdAt = state.updatedAt;
+        }
+        if (event.action === 'renameSelf' || event.action === 'renameGroup') {
           const name = typeof event.name === 'string' ? event.name.trim() : '';
           if (!name || name.length > 12) fail('INVALID', '名字请填写 1–12 字');
           const result = await db.runTransaction(async (tx) => {
             const doc = tx.collection(COLLECTION).doc(snapshot.ownerId);
             const latest = await read(doc);
-            if (!latest || !latest.ledger || latest.shareToken !== event.token) fail('SHARE', '分享已停止，请重新打开');
+            if (!latest || !latest.ledger || latest.deleted || (!memberAccess && latest.shareToken !== event.token)) fail('SHARE', '分享已停止，请重新打开');
             const claim = (latest.claims || {})[owner];
             if (!claim || claim.status !== 'confirmed') fail('CLAIM', '请先让记账人确认身份');
             const members = latest.ledger.members.slice();
             if (!Number.isInteger(claim.index) || claim.index < 0 || claim.index >= members.length) fail('CLAIM', '成员信息已变更，请联系记账人');
-            if (members.some((item, index) => index !== claim.index && item === name)) fail('INVALID', '这个名字已有人使用');
-            if (members[claim.index] === name) return { name };
-            members[claim.index] = name;
-            const next = { ...latest, ledger: cleanLedger({ ...latest.ledger, members }), revision: latest.revision + 1, updatedAt: Date.now(), requestId: '', digest: '' };
+            let ledger;
+            if (event.action === 'renameGroup') {
+              if (latest.ledger.settlementMode !== 'family') fail('CLAIM', '当前账本没有分组');
+              const groups = latest.ledger.familyNames;
+              const representatives = latest.ledger.familyRepresentatives || groups.map((group, index) => groups.indexOf(group) === index ? index : -1);
+              if (!representatives.includes(claim.index)) fail('CLAIM', '只有本组负责人可以修改组名');
+              const previous = groups[claim.index];
+              if (groups.some((group) => group !== previous && group === name)) fail('INVALID', '这个组名已被使用');
+              if (previous === name) return { name };
+              ledger = cleanLedger({ ...latest.ledger, familyNames: groups.map((group) => group === previous ? name : group) });
+            } else {
+              if (members.some((item, index) => index !== claim.index && item === name)) fail('INVALID', '这个名字已有人使用');
+              if (members[claim.index] === name) return { name };
+              members[claim.index] = name;
+              ledger = cleanLedger({ ...latest.ledger, members });
+            }
+            const next = { ...latest, ledger, revision: latest.revision + 1, updatedAt: Date.now(), requestId: '', digest: '' };
             delete next._id;
             const bookMatch = /^book_([a-f0-9]{64})_(.+)$/.exec(snapshot.ownerId);
             const catalogDoc = bookMatch ? tx.collection(COLLECTION).doc(`catalog_${bookMatch[1]}`) : null;
@@ -97,12 +131,15 @@ function createHandler(db) {
           });
           return { ok: true, data: result };
         }
-        if (event.action === 'viewShare') {
+        if (event.action === 'viewShare' || event.action === 'viewMember') {
           const confirmed = identity && identity.status === 'confirmed';
           const invited = confirmed && ((state.ledger.freeMembers || []).includes(identity.index) || (snapshot.ledger.freeMembers || []).includes(identity.index));
           const hideInvited = !owns && (!confirmed || invited);
+          const groups = state.ledger.familyNames || [];
+          const representatives = state.ledger.familyRepresentatives || groups.map((group, index) => groups.indexOf(group) === index ? index : -1);
+          const canRenameGroup = !!(confirmed && state.ledger.settlementMode === 'family' && representatives.includes(identity.index));
           return { ok: true, data: { ledger: hideInvited ? shareLedger(snapshot.ledger) : snapshot.ledger, createdAt: snapshot.createdAt, hideInvited,
-            identity: { status: owns ? 'owner' : identity ? identity.status : 'unclaimed', code: !owns && identity && identity.status === 'pending' ? identity.code : '' } } };
+            identity: { status: owns ? 'owner' : identity ? identity.status : 'unclaimed', code: !owns && identity && identity.status === 'pending' ? identity.code : '', canRenameGroup, groupName: canRenameGroup ? groups[identity.index] : '' } } };
         }
         if (event.action === 'claimOptions') {
           return { ok: true, data: { members: state.ledger.members.map((name, index) => ({ name, index })) } };
@@ -168,6 +205,8 @@ function createHandler(db) {
           const next = { ...state, ledger, revision: state.revision + 1, requestId: event.requestId, digest, updatedAt: Date.now() };
           delete next._id;
           if (ledger === null) next.shareToken = '';
+          // 受邀名单变化后旧快照可能包含新受邀成员的信息，必须停止旧分享。
+          if (ledger && state.ledger && JSON.stringify([...(ledger.freeMembers || [])].sort((a, b) => a - b)) !== JSON.stringify([...(state.ledger.freeMembers || [])].sort((a, b) => a - b))) next.shareToken = '';
           if (event.action === 'delete') next.deleted = true;
           await doc.set({ data: next });
           if (ledgerId !== 'legacy') {

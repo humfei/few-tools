@@ -26,6 +26,24 @@ function receiptLayout(data, measure) {
   text('共同支出', 68, y + 22, 220, 24, muted);
   text(`${data.expenses.length} 笔 · ${data.settlementMode === 'family' ? '分组 AA' : '个人 AA'}`, 682, y + 24, 320, 23, muted, 'right');
   y += heroHeight + 38;
+  y += 12;
+  text('转账建议', 40, y, 300, 30, ink, 'left', 'bold');
+  y += 54;
+  for (const item of data.transfers) {
+    const start = y;
+    const namesHeight = text(`${item.from} → ${item.to}`, 68, y + 24, 360, 27, ink, 'left', 'bold');
+    const amountHeight = text(`¥${item.amount}`, 682, y + 24, 218, 30, accent, 'right', 'bold');
+    const height = Math.max(namesHeight, amountHeight) + 48;
+    rect(40, start, 670, height, '#f2eadc');
+    rect(40, start, 4, height, item.fromColor || accent);
+    y += height + 14;
+  }
+  if (!data.transfers.length) {
+    rect(40, y, 670, 84, '#eef0e7');
+    text('账目已平，无需转账', 68, y + 26, 610, 26, '#56705a');
+    y += 100;
+  }
+  y += 22;
   text('分摊明细', 40, y, 300, 30, ink, 'left', 'bold');
   text('金额 / 元', 710, y + 4, 160, 22, muted, 'right');
   y += 52;
@@ -46,25 +64,7 @@ function receiptLayout(data, measure) {
     y += 32;
   }
   if (!data.visibleRows.length) y += text('暂无结算项目', 60, y, 630, 26, muted) + 24;
-  y += 12;
-  text('转账建议', 40, y, 300, 30, ink, 'left', 'bold');
-  y += 54;
-  for (const item of data.transfers) {
-    const start = y;
-    const namesHeight = text(`${item.from} → ${item.to}`, 68, y + 24, 360, 27, ink, 'left', 'bold');
-    const amountHeight = text(`¥${item.amount}`, 682, y + 24, 218, 30, accent, 'right', 'bold');
-    const height = Math.max(namesHeight, amountHeight) + 48;
-    rect(40, start, 670, height, '#f2eadc');
-    rect(40, start, 4, height, item.fromColor || accent);
-    y += height + 14;
-  }
-  if (!data.transfers.length) {
-    rect(40, y, 670, 84, '#eef0e7');
-    text('账目已平，无需转账', 68, y + 26, 610, 26, '#56705a');
-    y += 100;
-  }
   y += 16;
-  if (data.freeNamesText) y += text(`受邀成员：${data.freeNamesText}`, 40, y, 670, 22, muted) + 16;
   rect(40, y, 670, 1, '#d8cfbf');
   text('以上为结算建议，不代表已付款', 40, y + 24, 670, 22, muted);
   return { width: 750, height: y + 100, lines, blocks };

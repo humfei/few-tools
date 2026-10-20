@@ -34,7 +34,7 @@ Page({
     this.setData({ busy: true });
     wx.showModal({
       title: id === 'all' ? '清空全部工具记录' : `清空${record.name}`,
-      content: id === 'all' ? '将清空这台手机上的旧版 AA 账本、锄大地记录，并恢复默认工具排序，无法恢复。当前 AA 账本和分享不受影响。请先保存重要记录。' : `将删除${record.detail}，无法恢复。确定继续？`,
+      content: id === 'all' ? '将清空这台手机上的锄大地记录，并恢复默认工具排序，无法恢复。当前 AA 账本和分享不受影响。请先保存重要记录。' : `将删除${record.detail}，无法恢复。确定继续？`,
       confirmText: '确认清空', confirmColor: '#a13924',
       success: (response) => {
         if (!response.confirm) return;

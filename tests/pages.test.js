@@ -103,7 +103,8 @@ test('受邀成员设置可取消，失败不覆盖，保存后名单与分摊�
   assert.equal(page.data.expenses[0].payingCount, 2);
   assert.ok(page.data.expenses[0].people.includes('长辈（受邀）'));
   page.onCopy();
-  assert.ok(copied.includes('受邀成员：长辈'));
+  assert.ok(!copied.includes('受邀'));
+  assert.ok(!copied.includes('长辈'));
   const reopened = loadPage('pages/tools/aa-ledger/index.js', api);
   await reopened.onLoad();
   assert.equal(reopened.data.rows[2].share, '0.00');
@@ -242,7 +243,7 @@ test('恢复默认顺序需要确认且仅移除排序配置，读取失败禁�
 test('设置页清理需确认，取消不删除，确认只删目标记录', () => {
   let confirm = false;
   const removed = [];
-  const key = 'few-tools:aa-ledger:v1';
+  const key = 'few-tools:big-two:v1';
   const page = loadPage('pages/settings/index.js', {
     getStorageInfoSync: () => ({ keys: removed.length ? [] : [key], currentSize: removed.length ? 0 : 1, limitSize: 10240 }),
     getStorageSync: () => ({ data: 1 }),
@@ -255,7 +256,7 @@ test('设置页清理需确认，取消不删除，确认只删目标记录', ()
   page.onShow();
   assert.equal(page.data.version, '1.2.3');
   assert.equal(page.data.storageReady, true);
-  const event = { currentTarget: { dataset: { id: 'aa-ledger' } } };
+  const event = { currentTarget: { dataset: { id: 'big-two' } } };
   page.onClear(event);
   assert.equal(removed.length, 0);
   assert.equal(page.data.busy, false);

@@ -2,17 +2,18 @@
   <view class="field-label">AA 方式</view>
   <radio-group class="people-options" bindchange="onDraftMode"><label class="person"><radio value="personal" checked="{{draftMode === 'personal'}}" color="#b94f2b" />个人 AA</label><label class="person"><radio value="family" checked="{{draftMode === 'family'}}" color="#b94f2b" />分组 AA</label></radio-group>
   <block wx:if="{{draftMode === 'family'}}">
+    <picker range="{{groupStyles}}" value="{{groupStyle}}" bindchange="onGroupStyle"><view class="group-style">新组名称风格：{{groupStyles[groupStyle]}} ▾</view></picker>
     <view class="family-toolbar"><text>分组与成员</text><button class="text-button" bindtap="onAddFamily">＋ 分组</button></view>
     <view class="helper-text">选中圆圈的人负责本组的收付款</view>
     <view class="family-board">
       <view class="family-drop" wx:for="{{familyGroups}}" wx:for-item="group" wx:key="name" style="border-left-color: {{group.color}};">
-        <view class="family-group-heading"><view><text class="family-dot" style="background: {{group.color}};"></text>{{group.name}}</view><button class="text-button" wx:if="{{!group.members.length && familyGroups.length > 1}}" data-family="{{group.name}}" bindtap="onRemoveFamily">移除</button></view>
+        <view class="family-group-heading"><view><text class="family-dot" style="background: {{group.color}};"></text>{{group.name}}<button class="text-button group-rename" data-family="{{group.name}}" bindtap="onRenameGroup">改名</button></view><button class="text-button" wx:if="{{!group.members.length && familyGroups.length > 1}}" data-family="{{group.name}}" bindtap="onRemoveFamily">移除</button></view>
         <radio-group bindchange="onRepresentative">
           <view class="draft-member" wx:for="{{group.members}}" wx:for-item="member" wx:key="index">
             <radio value="{{member.index}}" checked="{{member.representative}}" color="#b94f2b" aria-label="设为分组结算负责人" />
             <input wx:if="{{!ready}}" class="field member-input" maxlength="12" value="{{member.name}}" data-index="{{member.index}}" bindinput="onDraftName" bindblur="onDraftNameDone" hold-keyboard placeholder="成员姓名" />
             <button wx:else class="family-chip {{member.selected ? 'family-chip-selected' : ''}}" data-index="{{member.index}}" bindtap="onSelectFamilyMember">{{member.name}}</button>
-            <text class="representative-tag" wx:if="{{member.representative}}">负责人</text>
+            <text class="representative-tag">{{member.representative ? '负责人' : ''}}</text>
             <button wx:if="{{!ready}}" class="text-button" data-index="{{member.index}}" bindtap="onRemoveDraftMember" aria-label="移除成员">×</button>
           </view>
         </radio-group>
@@ -29,45 +30,46 @@
     <checkbox-group class="people-options free-options" bindchange="onFreeMembers"><label class="person" wx:for="{{familyDraft}}" wx:key="index"><checkbox value="{{index}}" checked="{{item.free}}" color="#b94f2b" />{{item.name || '成员' + (index + 1)}}</label></checkbox-group>
   </block>
 </template>
-<view class="page-shell {{selectedCount ? 'selecting-family' : ''}}">
+<view class="page-shell {{!listMode && ready && !readOnly && !editing && !configuring && !settlementPage && !loading && !blocked ? 'has-add-bar' : ''}} {{selectedCount ? 'selecting-family' : ''}}">
   <view class="family-assign-bar" wx:if="{{selectedCount && draftMode === 'family' && (!ready || configuring)}}">
     <view class="family-toolbar"><text>已选 {{selectedCount}} 人 · 分到</text><button class="text-button" bindtap="onClearFamilySelection">取消选择</button></view>
     <scroll-view scroll-y class="family-targets"><view class="family-target-list"><button class="family-target" wx:for="{{familyGroups}}" wx:key="name" data-family="{{item.name}}" bindtap="onAssignFamily"><text class="family-dot" style="background: {{item.color}};"></text>{{item.name}}</button><button class="family-target" bindtap="onAddFamily">＋ 新分组</button></view></scroll-view>
   </view>
   <view class="error" wx:if="{{error}}">{{error}}</view>
-  <view class="loading-state" wx:if="{{loading}}" role="status" aria-label="正在加载账本"><view class="loading-heading"><view class="loading-spinner"></view><text>{{readOnly ? '打开结算单' : '打开账本'}}</text></view><view class="loading-skeleton"><view class="skeleton-line skeleton-title"></view><view class="skeleton-line skeleton-amount"></view><view class="skeleton-divider"></view><view class="skeleton-line"></view><view class="skeleton-line skeleton-short"></view></view></view>
+  <view class="loading-state" wx:if="{{loading}}" role="status" aria-label="正在加载账本"><view class="loading-heading"><view class="loading-spinner"></view><text>{{readOnly && !memberView ? '打开结算单' : '打开账本'}}</text></view><view class="loading-skeleton"><view class="skeleton-line skeleton-title"></view><view class="skeleton-line skeleton-amount"></view><view class="skeleton-divider"></view><view class="skeleton-line"></view><view class="skeleton-line skeleton-short"></view></view></view>
   <button class="button button-secondary" wx:if="{{blocked && !loading}}" bindtap="onRetry">重新加载</button>
   <button class="button button-secondary" wx:if="{{conflict}}" bindtap="onReloadCloud">重新打开账本</button>
   <view wx:if="{{listMode && !loading && !blocked}}" class="book-list">
     <view class="book-list-heading"><view class="setup-title">我的账本</view><button class="button button-primary book-new" bindtap="onNewBook">＋ 新建</button></view>
-    <button class="text-button book-refresh" bindtap="onRetry">刷新</button>
     <view class="book-empty" wx:if="{{!books.length}}"><view class="book-empty-title">每次相聚，记一本</view><view class="helper-text">旅行、聚餐，账目分开记</view><button class="button button-primary wide" bindtap="onNewBook">记第一本账</button></view>
     <view class="surface book-card" wx:for="{{books}}" wx:key="id" data-id="{{item.id}}" bindtap="onOpenBook">
-      <view class="book-card-top"><text class="book-name">{{item.title}}</text><button class="book-delete" data-id="{{item.id}}" catchtap="onDeleteBook" aria-label="删除{{item.title}}">删除</button></view>
+      <view class="book-card-top"><text class="book-name">{{item.title}}</text><text wx:if="{{item.joined}}" class="book-meta">我参与的</text><button wx:else class="book-delete" data-id="{{item.id}}" catchtap="onDeleteBook" aria-label="删除{{item.title}}">删除</button></view>
       <view class="book-meta">{{item.members}} 人 · {{item.expenses}} 笔<text wx:if="{{item.date}}"> · {{item.date}}</text></view>
       <view class="book-amount"><text class="book-currency">¥</text>{{item.amount}}</view>
     </view>
   </view>
   <block wx:if="{{!listMode}}">
-  <view class="cloud-banner" wx:if="{{!loading && !blocked}}"><text wx:if="{{readOnly}}">结算单 · {{snapshotTime}}</text><button class="text-button" wx:else bindtap="onBookList">‹ 我的账本</button><view class="heading-actions"><button class="text-button" wx:if="{{!readOnly && ready}}" bindtap="onBindingsOpen">成员认领</button><button class="text-button" wx:if="{{!readOnly && ready}}" bindtap="onReloadCloud">刷新</button><button class="help-button" bindtap="onHelp" aria-label="查看记账说明">?</button></view></view>
-  <view class="identity-banner" wx:if="{{readOnly && ready && !loading}}">
+  <view class="helper-text" wx:if="{{readOnly && ready && !loading && !blocked}}">{{memberView ? '更新于' : '分享于'}} {{snapshotTime}}</view>
+  <view class="identity-banner" wx:if="{{readOnly && ready && !loading && !blocked}}">
     <block wx:if="{{identity.status === 'pending'}}"><view>等待记账人确认 · {{identity.code}}</view><view class="helper-text">请把确认码告诉记账人</view><button class="text-button" bindtap="onRetry">查看确认结果</button></block>
     <text wx:elif="{{identity.status === 'confirmed' || identity.status === 'owner'}}">身份已确认</text>
     <button wx:else class="text-button" bindtap="onClaimOpen">选择我是名单里的哪一位 ›</button>
-    <button wx:if="{{identity.status === 'confirmed'}}" class="text-button" bindtap="onRenameSelf">修改我的名称</button>
+    <button wx:if="{{identity.status === 'confirmed'}}" class="text-button" bindtap="onRenameSelf">修改我的名称</button><button wx:if="{{identity.canRenameGroup}}" class="text-button" bindtap="onRenameGroup">修改组名</button>
   </view>
-  <view class="surface setup" wx:if="{{migration && !blocked && !loading}}"><view class="section-heading">发现旧账本</view><view class="family-note">{{legacyTitle}}<view>继续使用后，换手机也能查看，原记录仍保留。</view></view><button class="button button-primary wide" bindtap="onMigrate">继续使用</button><button class="text-button" bindtap="onSkipMigration">新建账本</button></view>
   <block wx:if="{{!blocked && !loading}}">
-    <view class="surface setup" wx:if="{{!ready && !migration}}">
+    <view class="surface setup" wx:if="{{!ready}}">
       <view class="eyebrow">AA / 共同开销</view><view class="setup-title">新建账本</view>
 
       <view class="field-label">账本名称</view><input class="field" maxlength="24" value="{{titleInput}}" data-field="titleInput" bindinput="onField" placeholder="例如：周末露营" />
-      <template is="family-settings" data="{{draftMode, familyDraft, familyGroups, selectedCount, ready}}" /><button class="button button-primary wide" bindtap="onCreate">创建账本</button><button class="text-button" bindtap="onImportBackup">找回旧账本</button>
+      <template is="family-settings" data="{{draftMode, familyDraft, familyGroups, selectedCount, ready, groupStyles, groupStyle}}" /><button class="button button-primary wide" bindtap="onCreate">创建账本</button>
     </view>
     <block wx:elif="{{ready}}">
-      <view class="ledger-heading" wx:if="{{!configuring}}"><view><view class="eyebrow">{{members.length}} 人 · {{expenses.length}} 笔</view><view class="ledger-title">{{title}}</view></view></view>
-      <view class="total compact-total" wx:if="{{!configuring}}"><text class="helper-text">总支出</text><view class="total-number"><text class="currency">¥</text>{{total}}</view></view>
-      <view class="settlement-mode" wx:if="{{!readOnly && !editing && !configuring}}"><text>{{settlementMode === 'family' ? '分组 AA' : '按个人 AA'}}</text><button class="text-button" bindtap="onConfigure">成员设置</button></view><view class="surface editor" wx:if="{{configuring}}"><view class="section-heading">设置 AA 方式</view><template is="family-settings" data="{{draftMode, familyDraft, familyGroups, selectedCount, ready}}" /><view class="actions"><button class="button button-secondary" bindtap="onCancelConfiguration">取消</button><button class="button button-primary" bindtap="onSaveConfiguration">保存设置</button></view></view><block wx:elif="{{editing}}">
+      <view class="ledger-overview" wx:if="{{!configuring && !editing && !settlementPage}}">
+        <view class="overview-top"><view class="overview-name">{{title}}</view><button wx:if="{{!readOnly}}" class="overview-menu" bindtap="onOverviewMenu" aria-label="账本管理">管理 ···</button><button wx:else class="help-button" bindtap="onHelp" aria-label="记账说明">?</button></view>
+        <view class="overview-meta">{{members.length}} 人<text>·</text>{{settlementMode === 'family' ? '分组 AA' : '个人 AA'}}</view>
+        <view class="overview-bottom"><view class="overview-total"><view class="overview-caption">总支出</view><view class="overview-amount"><text>¥</text>{{total}}</view></view><button class="overview-settle" bindtap="onSettlement">分摊结算 <text>↗</text></button></view>
+      </view>
+      <view class="surface editor" wx:if="{{configuring}}"><view class="section-heading">设置 AA 方式</view><template is="family-settings" data="{{draftMode, familyDraft, familyGroups, selectedCount, ready, groupStyles, groupStyle}}" /><view class="actions"><button class="button button-secondary" bindtap="onCancelConfiguration">取消</button><button class="button button-primary" bindtap="onSaveConfiguration">保存设置</button></view></view><block wx:elif="{{editing}}">
         <view class="surface editor"><view class="section-heading">{{editId ? '修改支出' : '记一笔'}}</view>
           <view class="field-label">支出事项</view><input class="field" maxlength="40" value="{{note}}" data-field="note" bindinput="onField" placeholder="例如：晚餐" />
           <view class="field-label">金额（元）</view><input class="field amount-input" type="digit" maxlength="10" value="{{amount}}" data-field="amount" bindinput="onField" placeholder="0.00" />
@@ -77,17 +79,19 @@
         </view>
       </block>
       <block wx:else>
-        <view class="tabs"><button class="text-button {{tab === 'expenses' ? 'active' : ''}}" data-tab="expenses" bindtap="onTab">支出明细</button><button class="text-button {{tab === 'settlement' ? 'active' : ''}}" data-tab="settlement" bindtap="onTab">分摊结算</button></view>
-        <block wx:if="{{tab === 'expenses'}}">
-          <radio-group class="sort-options" bindchange="onSort"><label><radio value="record" checked="{{sortMode === 'record'}}" color="#b94f2b" />记账顺序</label><label><radio value="timeline" checked="{{sortMode === 'timeline'}}" color="#b94f2b" />付款时间</label></radio-group><view class="empty" wx:if="{{!expenses.length}}">还没有支出，记一笔吧</view>
-          <view class="surface expense" wx:for="{{expenses}}" wx:key="id"><view class="expense-top"><text class="expense-note">{{item.note}}</text><text class="expense-money">¥{{item.amount}}</text></view><view class="helper-text">{{item.payerName}} 垫付 · {{item.participants.length}} 人参与 · {{item.payingCount}} 人分摊</view><view class="people-text">{{item.people}}</view><view class="payment-label">{{item.paymentLabel}}</view><view class="expense-actions"><button class="text-button" data-id="{{item.id}}" bindtap="onExpenseDetail">分摊明细</button><button class="text-button" wx:if="{{!readOnly}}" data-id="{{item.id}}" bindtap="onAdd">修改</button><button class="text-button" wx:if="{{!readOnly}}" data-id="{{item.id}}" bindtap="onDelete">删除</button></view></view>
-          <button wx:if="{{!readOnly}}" class="button button-primary wide add-expense" bindtap="onAdd">＋ 记一笔</button>
+        <block wx:if="{{!settlementPage}}">
+          <view class="expense-list-heading"><view>支出记录<text>{{expenses.length}} 笔</text></view><picker range="{{['记账顺序', '付款时间']}}" value="{{sortMode === 'timeline' ? 1 : 0}}" bindchange="onSortChoice"><view class="sort-picker">{{sortMode === 'timeline' ? '付款时间' : '记账顺序'}} <text>⌄</text></view></picker></view><view class="empty" wx:if="{{!expenses.length}}">{{readOnly ? '还没有支出' : '还没有支出，记一笔吧'}}</view>
+          <view class="surface expense" wx:for="{{expenses}}" wx:key="id"><view class="expense-top"><text class="expense-note">{{item.note}}</text><text class="expense-money">¥{{item.amount}}</text></view><view class="helper-text">{{item.payerName}} 垫付 · {{item.participants.length}} 人参与 · {{item.payingCount}} 人分摊</view><view class="payment-label">{{item.paymentLabel}}</view><view class="expense-actions"><button class="text-button" data-id="{{item.id}}" bindtap="onExpenseDetail">分摊明细</button><button class="text-button" wx:if="{{!readOnly}}" data-id="{{item.id}}" bindtap="onAdd">修改</button><button class="text-button" wx:if="{{!readOnly}}" data-id="{{item.id}}" bindtap="onDelete">删除</button></view></view>
         </block>
         <block wx:else>
           <view class="receipt">
             <view class="receipt-top"><text>几样工具 / AA账本</text><text>{{settlementMode === 'family' ? '分组结算' : '个人结算'}}</text></view>
             <view class="receipt-title">{{title}}</view>
             <view class="receipt-total"><view><view class="receipt-caption">共同支出 · {{expenses.length}} 笔</view><view class="receipt-amount">¥{{total}}</view></view><text class="receipt-stamp">结算单</text></view>
+            <view class="receipt-transfer-title">转账方案</view>
+            <view class="receipt-empty" wx:if="{{!transfers.length}}">当前无需转账</view>
+            <view class="receipt-transfer" wx:for="{{transfers}}" wx:key="index"><view><text wx:if="{{item.fromColor}}" class="family-dot" style="background: {{item.fromColor}};"></text>{{item.from}} <text class="arrow">→</text> <text wx:if="{{item.toColor}}" class="family-dot" style="background: {{item.toColor}};"></text>{{item.to}}</view><text>¥{{item.amount}}</text></view>
+            <view class="receipt-transfer-title">分摊明细</view>
             <view class="receipt-columns"><text>{{settlementMode === 'family' ? '组别' : '成员'}}</text><text>垫付</text><text>分摊</text></view>
             <view class="receipt-account" wx:for="{{visibleRows}}" wx:key="name">
               <view class="receipt-columns"><text class="account-name"><text wx:if="{{item.color}}" class="family-dot" style="background: {{item.color}};"></text>{{item.name}}</text><text>{{item.paid}}</text><text>{{item.share}}</text></view>
@@ -95,9 +99,6 @@
               <view class="receipt-balance"><button class="text-button" data-index="{{item.index}}" bindtap="onAccountDetail">分摊明细 ›</button><text class="{{item.label === '应收' ? 'positive' : item.label === '应付' ? 'negative' : ''}}">{{item.label}} ¥{{item.balance}}</text></view>
             </view>
             <view class="receipt-empty" wx:if="{{!visibleRows.length}}">暂无结算项目</view>
-            <view class="receipt-transfer-title">转账方案</view>
-            <view class="receipt-empty" wx:if="{{!transfers.length}}">当前无需转账</view>
-            <view class="receipt-transfer" wx:for="{{transfers}}" wx:key="index"><view><text wx:if="{{item.fromColor}}" class="family-dot" style="background: {{item.fromColor}};"></text>{{item.from}} <text class="arrow">→</text> <text wx:if="{{item.toColor}}" class="family-dot" style="background: {{item.toColor}};"></text>{{item.to}}</view><text>¥{{item.amount}}</text></view>
             <view class="receipt-note">单位：元 · 不代表已付款<view wx:if="{{freeNames.length}}">受邀成员：{{freeNamesText}}</view></view>
           </view>
           <view class="actions"><button class="button button-secondary" bindtap="onScreenshot">截图</button><button class="button button-secondary" bindtap="onCopy">复制</button></view>
@@ -115,7 +116,8 @@
   </block>
   <view class="detail-mask" wx:if="{{sharePanel}}" bindtap="onCloseShare" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove"><view class="detail-heading">分享结算单</view><view class="helper-text">好友可查看姓名和账目，不能修改。</view><view class="actions"><button class="button button-secondary" bindtap="onCloseShare">取消</button><button class="button button-primary" open-type="share">分享</button></view></view></view>
   <view class="detail-mask" wx:if="{{claimPanel}}" bindtap="onClaimClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove"><view class="detail-heading">选择自己</view><scroll-view class="detail-scroll" scroll-y><radio-group bindchange="onClaimSelect"><label class="claim-option" wx:for="{{claimChoices}}" wx:key="index"><radio value="{{item.index}}" checked="{{claimIndex === item.index}}" color="#b94f2b" />{{item.name}}</label></radio-group></scroll-view><view class="actions"><button class="button button-secondary" bindtap="onClaimClose">取消</button><button class="button button-primary" disabled="{{claimIndex < 0 || busy}}" bindtap="onClaimSubmit">请记账人确认</button></view></view></view>
-  <view class="detail-mask" wx:if="{{bindingsPanel}}" bindtap="onBindingsClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove"><view class="detail-heading"><view>成员认领</view><button class="text-button" bindtap="onBindingsClose">关闭</button></view><scroll-view class="detail-scroll" scroll-y><view class="empty" wx:if="{{!bindings.length}}">暂时没有认领申请</view><view class="binding-row" wx:for="{{bindings}}" wx:key="id"><view class="binding-title">{{item.name}}<text>{{item.status === 'confirmed' ? '已确认' : '确认码 ' + item.code}}</text></view><view class="actions"><block wx:if="{{item.status === 'pending'}}"><button class="button button-secondary" data-id="{{item.id}}" data-decision="reject" bindtap="onReviewClaim">拒绝</button><button class="button button-primary" data-id="{{item.id}}" data-decision="confirm" bindtap="onReviewClaim">核对并确认</button></block><button wx:else class="text-button" data-id="{{item.id}}" data-decision="revoke" bindtap="onReviewClaim">解除关联</button></view></view></scroll-view></view></view>
+  <view class="detail-mask" wx:if="{{bindingsPanel}}" bindtap="onBindingsClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove"><view class="detail-heading"><view>成员认领</view><button class="text-button" bindtap="onBindingsClose">关闭</button></view><scroll-view class="detail-scroll" scroll-y><view class="empty" wx:if="{{!bindings.length}}">暂时没有认领申请</view><view class="binding-row" wx:for="{{bindings}}" wx:key="id"><view class="binding-title">{{item.name}}<text>{{item.status === 'confirmed' ? '已确认' : '确认码 ' + item.code}}</text></view><view class="actions"><block wx:if="{{item.status === 'pending'}}"><button class="button button-secondary" data-id="{{item.id}}" data-decision="reject" bindtap="onReviewClaim">拒绝</button><button class="button button-primary" data-id="{{item.id}}" data-decision="confirm" bindtap="onReviewClaim">核对并确认</button></block><button wx:else class="text-button" data-id="{{item.id}}" data-decision="revoke" bindtap="onReviewClaim">解除该成员</button></view></view></scroll-view></view></view>
+  <view class="add-bar" wx:if="{{!listMode && ready && !readOnly && !editing && !configuring && !settlementPage && !loading && !blocked}}"><button class="button button-primary" disabled="{{busy}}" bindtap="onAdd">＋ 记一笔</button></view>
   <canvas type="2d" id="receiptCanvas" class="receipt-canvas"></canvas>
   <view class="cloud-busy" wx:if="{{busy}}" catchtouchmove="onPreventMove" role="status" aria-label="请稍候"><view class="sync-card"><view class="loading-spinner"></view><text>请稍候</text></view></view>
   <view class="detail-mask" wx:if="{{detail}}" bindtap="onCloseDetail" catchtouchmove="onPreventMove">

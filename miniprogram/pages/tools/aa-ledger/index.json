@@ -1,3 +1,4 @@
 {
-  "navigationBarTitleText": "AA账本"
+  "navigationBarTitleText": "AA账本",
+  "enablePullDownRefresh": true
 }

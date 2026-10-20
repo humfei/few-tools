@@ -24,8 +24,8 @@ test('单项损坏仍显示可清理，全局读取失败不会伪装成零占�
 test('只删除白名单中的工具记录，未知键保留，部分失败如实返回', () => {
   const data = { [RECORDS[0].key]: '账本', [RECORDS[1].key]: '记分', other: '保留' };
   const result = clearRecords({ removeStorageSync(key) { if (key === RECORDS[1].key) throw new Error('失败'); delete data[key]; } }, 'all');
-  assert.deepEqual(result.cleared, ['旧版 AA 账本', '首页工具排序']);
-  assert.deepEqual(result.failed, ['锄大地记分']);
+  assert.deepEqual(result.cleared, ['锄大地记分']);
+  assert.deepEqual(result.failed, ['首页工具排序']);
   assert.equal(data.other, '保留');
   assert.equal(data[RECORDS[1].key], '记分');
   assert.throws(() => clearRecords({ removeStorageSync() { assert.fail('不应调用'); } }, 'other'));

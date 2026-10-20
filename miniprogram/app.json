@@ -4,6 +4,7 @@
     "pages/tools/text-counter/index",
     "pages/tools/big-two/index",
     "pages/tools/aa-ledger/index",
+    "pages/tools/aa-settlement/index",
     "pages/tools/random-choice/index",
     "pages/tools/date-calculator/index",
     "pages/settings/index",
