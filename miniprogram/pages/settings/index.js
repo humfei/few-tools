@@ -2,9 +2,12 @@ const { APP_INFO, NETWORK_DETAILS } = require('../../config/app-info');
 const { tools } = require('../../config/tools');
 const { RECORDS, inspectStorage, clearRecords } = require('../../utils/storage-manager');
 const { formatBytes } = require('../../utils/image-compressor');
+const { profileMethods } = require('../../utils/user-profile');
 
 Page({
+  ...profileMethods(wx),
   data: {
+    profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true,
     appInfo: APP_INFO, version: APP_INFO.version, section: '', error: '', storageReady: false, busy: false,
     records: [], used: '', limit: '', percent: 0, otherCount: 0,
     networks: tools.map((tool) => ({ id: tool.id, name: tool.name, status: tool.id === 'aa-ledger' ? '需要联网' : NETWORK_DETAILS[tool.id] ? '无需联网' : '待补充说明', detail: NETWORK_DETAILS[tool.id] || '该工具联网情况尚未说明。' })),
@@ -16,7 +19,10 @@ Page({
       this.setData({ version: info.version || APP_INFO.version });
     } catch (error) { /* 低版本保留代码版本号。 */ }
   },
-  onShow() { this.refreshStorage(); },
+  onShow() {
+    this.refreshStorage();
+    if (!this.profileLoaded) { this.profileLoaded = true; return this.loadProfile(); }
+  },
   onToolOrder() { wx.navigateTo({ url: '/pages/tool-order/index', fail: () => wx.showToast({ title: '打开失败，请重试', icon: 'none' }) }); },
   refreshStorage() {
     try {

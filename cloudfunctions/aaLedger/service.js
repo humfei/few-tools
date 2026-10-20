@@ -1,4 +1,5 @@
 const { shareLedger } = require('./share-ledger');
+const { readProfile, profileView, saveProfile, memberAvatars } = require('./profile');
 const crypto = require('node:crypto');
 const { restoreLedger, summarize } = require('./ledger');
 const COLLECTION = 'aa_data';
@@ -34,11 +35,13 @@ function bookSummary(id, state) {
     expenses: state.ledger.expenses.length, total: state.ledger.expenses.reduce((sum, item) => sum + item.cents, 0), updatedAt: state.updatedAt || 0 };
 }
 
-function createHandler(db) {
+function createHandler(db, cloud) {
   return async (event = {}, context = {}) => {
     try {
       if (context.APPID !== APPID || !context.OPENID) fail('AUTH', '请从几样工具小程序打开');
       const owner = hash(context.OPENID);
+      if (event.action === 'getProfile') return { ok: true, data: await profileView(await readProfile(db, owner), cloud) };
+      if (event.action === 'saveProfile') return { ok: true, data: await saveProfile(db, owner, event, cloud) };
       const legacyId = `owner_${owner}`;
       const catalogId = `catalog_${owner}`;
       const ledgerId = event.ledgerId === undefined ? 'legacy' : event.ledgerId;
@@ -75,7 +78,9 @@ function createHandler(db) {
       if (event.action === 'load') {
         const state = await read(ref);
         if ((state && state.deleted) || (ledgerId !== 'legacy' && (!state || !state.ledger))) fail('NOT_FOUND', '这本账本不存在，请返回我的账本');
-        return { ok: true, data: { ledger: state && state.ledger || null, revision: state ? state.revision : 0, shareToken: state && state.shareToken || '' } };
+        return { ok: true, data: { ledger: state && state.ledger || null, revision: state ? state.revision : 0, shareToken: state && state.shareToken || '',
+          memberIndex: state && Number.isInteger(state.creatorIndex) ? state.creatorIndex : null,
+          avatars: state && state.ledger ? await memberAvatars(db, { ...state, _id: ownerId }, [], cloud) : {} } };
       }
       if (['viewMember', 'viewShare', 'claimOptions', 'requestClaim', 'renameSelf', 'renameGroup'].includes(event.action)) {
         const memberAccess = event.action === 'viewMember' || (['renameSelf', 'renameGroup'].includes(event.action) && event.memberBook !== undefined);
@@ -86,7 +91,7 @@ function createHandler(db) {
         const state = await read(db.collection(COLLECTION).doc(snapshot.ownerId));
         if (!state || !state.ledger || state.deleted || (!memberAccess && state.shareToken !== event.token)) fail('SHARE', '该结算单已撤销或已生成新的分享');
         const owns = snapshot.ownerId === legacyId || snapshot.ownerId.startsWith(`book_${owner}_`);
-        const identity = (state.claims || {})[owner];
+        const identity = owns && Number.isInteger(state.creatorIndex) ? { status: 'confirmed', index: state.creatorIndex } : (state.claims || {})[owner];
         if (memberAccess) {
           if (!identity || identity.status !== 'confirmed') fail('CLAIM', '你已不在这本账本的成员中');
           snapshot.ledger = state.ledger;
@@ -139,10 +144,15 @@ function createHandler(db) {
           const representatives = state.ledger.familyRepresentatives || groups.map((group, index) => groups.indexOf(group) === index ? index : -1);
           const canRenameGroup = !!(confirmed && state.ledger.settlementMode === 'family' && representatives.includes(identity.index));
           return { ok: true, data: { ledger: hideInvited ? shareLedger(snapshot.ledger) : snapshot.ledger, createdAt: snapshot.createdAt, hideInvited,
+            averageCents: Math.round(summarize(snapshot.ledger).total / snapshot.ledger.members.length),
+            memberIndex: confirmed && !invited ? identity.index : null,
+            avatars: hideInvited ? {} : await memberAvatars(db, { ...state, _id: snapshot.ownerId }, [], cloud),
             identity: { status: owns ? 'owner' : identity ? identity.status : 'unclaimed', code: !owns && identity && identity.status === 'pending' ? identity.code : '', canRenameGroup, groupName: canRenameGroup ? groups[identity.index] : '' } } };
         }
         if (event.action === 'claimOptions') {
-          return { ok: true, data: { members: state.ledger.members.map((name, index) => ({ name, index })) } };
+          const taken = new Set(Object.values(state.claims || {}).filter((claim) => claim.status === 'confirmed').map((claim) => claim.index));
+          if (Number.isInteger(state.creatorIndex)) taken.add(state.creatorIndex);
+          return { ok: true, data: { members: state.ledger.members.map((name, index) => ({ name, index })).filter((item) => !taken.has(item.index)) } };
         }
         const result = await db.runTransaction(async (tx) => {
           const doc = tx.collection(COLLECTION).doc(snapshot.ownerId);
@@ -150,6 +160,7 @@ function createHandler(db) {
           if (!latest || !latest.ledger || latest.shareToken !== event.token) fail('SHARE', '分享已停止，请重新打开');
           if (!Number.isInteger(event.index) || event.index < 0 || event.index >= latest.ledger.members.length) fail('INVALID', '请选择成员');
           const claims = latest.claims || {};
+          if (latest.creatorIndex === event.index) fail('CLAIM', '这位成员是记账人，请选择自己');
           if (claims[owner] && claims[owner].status === 'confirmed') fail('CLAIM', '已确认身份，如需更改请联系记账人');
           if (claims[owner] && claims[owner].status === 'pending' && claims[owner].index === event.index) return { code: claims[owner].code };
           if (!claims[owner] && Object.keys(claims).length >= 100) fail('CLAIM', '申请较多，请联系记账人');
@@ -171,6 +182,7 @@ function createHandler(db) {
             const entry = Object.values(claims).find((item) => item.id === event.claimId);
             if (!entry || !['confirm', 'reject', 'revoke'].includes(event.decision)) fail('CLAIM', '申请已失效，请刷新');
             if (event.decision === 'confirm') {
+              if (entry.index === state.creatorIndex) fail('CLAIM', '这位成员是记账人');
               if (entry.status !== 'pending' && entry.status !== 'confirmed') fail('CLAIM', '申请已失效，请刷新');
               if (Object.values(claims).some((item) => item.id !== entry.id && item.index === entry.index && item.status === 'confirmed')) fail('CLAIM', '这位成员已关联其他账号，请先解除原关联');
               entry.status = 'confirmed';
@@ -192,8 +204,8 @@ function createHandler(db) {
       const result = await db.runTransaction(async (tx) => {
         const doc = tx.collection(COLLECTION).doc(ownerId);
         const state = await read(doc) || { revision: 0, ledger: null, shareToken: '' };
-        const digest = writing ? hash(JSON.stringify(ledger)) : '';
-        if (writing && state.requestId === event.requestId && state.digest === digest) return { ledger: state.ledger, revision: state.revision, shareToken: state.shareToken };
+        const digest = writing ? hash(JSON.stringify({ ledger, creatorIndex: event.requireIdentity ? event.creatorIndex : null })) : '';
+        if (writing && state.requestId === event.requestId && state.digest === digest) return { ledger: state.ledger, revision: state.revision, shareToken: state.shareToken, memberIndex: Number.isInteger(state.creatorIndex) ? state.creatorIndex : null };
         if (state.deleted || (event.action === 'delete' && !state.ledger)) fail('NOT_FOUND', '这本账本已删除或不存在');
         if (state.revision !== event.revision) fail('CONFLICT', '这本账本有新的修改，请重新打开后再试');
         if (writing) {
@@ -203,6 +215,10 @@ function createHandler(db) {
           const books = catalog && catalog.books || [];
           if (ledgerId !== 'legacy' && ledger && !books.some((item) => item.id === ledgerId) && books.length >= 500) fail('INVALID', '最多保存 500 本账本');
           const next = { ...state, ledger, revision: state.revision + 1, requestId: event.requestId, digest, updatedAt: Date.now() };
+          if (ledger && !state.ledger && (event.creatorIndex !== undefined || event.requireIdentity)) {
+            if (!Number.isInteger(event.creatorIndex) || event.creatorIndex < 0 || event.creatorIndex >= ledger.members.length) fail('INVALID', '请选择你在名单中的姓名');
+            next.creatorIndex = event.creatorIndex;
+          }
           delete next._id;
           if (ledger === null) next.shareToken = '';
           // 受邀名单变化后旧快照可能包含新受邀成员的信息，必须停止旧分享。
@@ -214,7 +230,7 @@ function createHandler(db) {
             if (ledger) entries.push(bookSummary(ledgerId, next));
             await catalogDoc.set({ data: { books: entries } });
           }
-          return { ledger, revision: next.revision, shareToken: next.shareToken };
+          return { ledger, revision: next.revision, shareToken: next.shareToken, memberIndex: Number.isInteger(next.creatorIndex) ? next.creatorIndex : null };
         }
         if (event.action === 'revoke') {
           if (state.revision) await doc.update({ data: { shareToken: '' } });

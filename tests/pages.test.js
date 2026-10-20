@@ -25,7 +25,7 @@ test('家庭批量点选分配保留受邀身份，取消不保存，只读不�
   assert.equal(page.data.selectedCount, 2);
   page.onAssignFamily(family('晴川组'));
   assert.equal(page.data.selectedCount, 0);
-  await page.onCreate();
+  page.onCreatorSelect({ detail: { value: '0' } }); await page.onCreate();
   assert.deepEqual(stored.familyNames, ['青松组', '晴川组', '晴川组']);
   assert.deepEqual(stored.freeMembers, [2]);
   page.onConfigure();
@@ -135,7 +135,7 @@ test('建账时受邀设置跟随姓名，名单重排后仍属于同一成员',
   page.onFreeMembers({ detail: { value: ['1'] } });
   names('长辈，甲');
   assert.equal(page.data.familyDraft[0].free, true);
-  await page.onCreate();
+  page.onCreatorSelect({ detail: { value: '0' } }); await page.onCreate();
   assert.equal(page.data.ready, true);
   assert.equal(page.ledger.freeMembers[0], 0);
 });
@@ -184,7 +184,7 @@ test('建账时可选择家庭AA，修改成员名单保留同名成员的家庭
   page.onField({ currentTarget: { dataset: { field: 'namesInput' } }, detail: { value: '乙，甲' } });
   assert.equal(page.data.familyDraft[1].family, '甲家');
   page.onFamilyInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '乙家' } });
-  await page.onCreate();
+  page.onCreatorSelect({ detail: { value: '0' } }); await page.onCreate();
   assert.equal(page.data.ready, true);
   assert.equal(page.data.settlementMode, 'family');
   assert.equal(page.data.rows[0].name, '乙家');
@@ -419,7 +419,7 @@ test('AA账本写入失败保留表单，恢复和修改删除重算正确', asy
   const page = loadPage('pages/tools/aa-ledger/index.js', api);
   await page.onLoad();
   page.setData({ titleInput: '周末', namesInput: '甲，乙，丙' });
-  await page.onCreate();
+  page.onCreatorSelect({ detail: { value: '0' } }); await page.onCreate();
   page.onAdd({ currentTarget: { dataset: {} } });
   page.setData({ note: '午餐', amount: '90' });
   page.onPayer({ detail: { value: '0' } });
@@ -509,7 +509,7 @@ test('卡片选择事件能打开注册工具，失败时给出提示', () => {
 test('AA新增支出默认不选垫付人，时间默认现在，编辑保留时间且排序不影响结算', async () => {
   const page = loadPage('pages/tools/aa-ledger/index.js', { getStorageSync: () => '', setStorageSync() {} });
   page.setData({ titleInput: '测试', namesInput: '甲，乙' });
-  await page.onCreate();
+  page.onCreatorSelect({ detail: { value: '0' } }); await page.onCreate();
   page.onAdd({ currentTarget: { dataset: {} } });
   assert.equal(page.data.payer, -1);
   assert.match(page.data.paymentDate, /^\d{4}-\d{2}-\d{2}$/);
@@ -530,7 +530,7 @@ test('AA新增支出默认不选垫付人，时间默认现在，编辑保留时
   await page.onSave();
   assert.equal(page.ledger.expenses[0].paidAt, paidAt);
   const totals = JSON.stringify(page.data.rows);
-  page.onSort({ detail: { value: 'timeline' } });
+  page.render();
   assert.equal(JSON.stringify(page.data.rows), totals);
   page.onAdd({ currentTarget: { dataset: {} } });
   assert.equal(page.data.payer, -1);
@@ -737,7 +737,7 @@ test('逐项建账先选家庭再填成员，负责人跟随单选保存，转�
   add('家庭1'); name(1, '乙');
   p.onAddFamily(); add('家庭2'); name(2, '丙');
   p.onRepresentative({ detail: { value: '1' } });
-  await p.onCreate();
+  p.onCreatorSelect({ detail: { value: '0' } }); await p.onCreate();
   assert.deepEqual(stored.familyRepresentatives, [1, 2]);
   p.ledger.expenses = [{ id: 'test', note: '晚餐', cents: 9000, payer: 0, participants: [0, 1, 2] }];
   p.render();
