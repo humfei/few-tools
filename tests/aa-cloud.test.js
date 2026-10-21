@@ -895,3 +895,70 @@ test('统计卡片按实际结算主体展示收付，普通组员不展示个�
   assert.equal(p.data.overviewSummary.balanceLabel, '无需转账');
   assert.equal(p.data.overviewSummary.balance, '0.00');
 });
+
+test('新建组内添加校验姓名，连续添加保留唯一的我，切换模式保留名单分组和受邀状态', () => {
+  const p = page({ showToast() {} }, async () => {});
+  p.setData({ profile: { nickname: '小林', avatar: 'avatar' } });
+  p.onDraftMode({ detail: { value: 'family' } });
+  assert.equal(p.data.familyGroups.length, 2);
+  const family = p.data.familyGroups[0].name;
+  p.onNewMemberOpen({ currentTarget: { dataset: { family } } });
+  assert.equal(p.data.newMemberName, '小林');
+  p.onNewMemberSave({ currentTarget: { dataset: { more: true } } });
+  assert.equal(p.data.creatorIndex, 0);
+  assert.equal(p.data.newMemberPanel, true);
+  assert.equal(p.data.newMemberMe, false);
+  p.onNewMemberName({ detail: { value: '小林' } });
+  p.onNewMemberSave();
+  assert.equal(p.data.familyDraft.length, 1);
+  assert.match(p.data.newMemberError, /使用/);
+  p.onNewMemberName({ detail: { value: '小陈' } });
+  p.onNewMemberMe({ detail: { value: ['me'] } });
+  p.onNewMemberSave();
+  assert.equal(p.data.creatorIndex, 1);
+  assert.equal(p.data.familyDraft[0].representative, true);
+  p.onFreeMembers({ detail: { value: ['0'] } });
+  const draft = structuredClone(p.data.familyDraft);
+  p.onDraftMode({ detail: { value: 'personal' } });
+  p.onDraftMode({ detail: { value: 'family' } });
+  assert.deepEqual(p.data.familyDraft.map(({ selected, ...item }) => item), draft);
+  assert.equal(p.data.creatorIndex, 1);
+  p.onRemoveDraftMember({ currentTarget: { dataset: { index: 0 } } });
+  assert.equal(p.data.creatorIndex, 0);
+  assert.equal(p.data.familyDraft[0].representative, true);
+});
+
+test('删除有成员的组先选接收组，成员身份及受邀设置保留，改名取消不变更', () => {
+  let sheet;
+  const p = page({ showActionSheet(value) { sheet = value; }, showToast() {} }, async () => {});
+  p.setData({ familyDraft: [{ name: '甲', family: '山队', representative: true, free: true }, { name: '乙', family: '水队', representative: true }], draftMode: 'family', creatorIndex: 0 });
+  p.refreshGroups();
+  p.onNewGroupRemove({ currentTarget: { dataset: { family: '山队' } } });
+  assert.equal(p.data.familyGroups.length, 2);
+  sheet.success({ tapIndex: 0 });
+  assert.equal(p.data.familyGroups.length, 1);
+  assert.deepEqual(p.data.familyDraft.map(item => item.family), ['水队', '水队']);
+  assert.equal(p.data.familyDraft[0].free, true);
+  assert.equal(p.data.familyDraft[1].representative, true);
+  assert.equal(p.data.creatorIndex, 0);
+  p.onNewGroupRename({ currentTarget: { dataset: { family: '水队' } } });
+  p.onNewGroupName({ detail: { value: '新名' } });
+  p.onNewGroupClose();
+  assert.equal(p.data.familyGroups[0].name, '水队');
+});
+
+test('创建前补选自己，空组不进入账本且创建成功提供邀请入口', async () => {
+  const p = page({}, async () => {});
+  p.setData({ titleInput: '出游', draftMode: 'family', familyDraft: [{ name: '甲', family: '山队', representative: true }, { name: '乙', family: '山队' }] });
+  p.refreshGroups();
+  p.onAddFamily();
+  let saved;
+  p.commit = async ledger => { saved = ledger; return true; };
+  p.onNewBookSubmit();
+  assert.equal(p.data.creatorPanel, true);
+  assert.equal(saved, undefined);
+  p.onCreatorSelect({ detail: { value: '1' } });
+  await p.onCreatorConfirm();
+  assert.deepEqual(saved.familyNames, ['山队', '山队']);
+  assert.equal(p.data.createdInvite, true);
+});

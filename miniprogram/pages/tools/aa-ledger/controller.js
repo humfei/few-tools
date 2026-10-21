@@ -2,13 +2,16 @@ const { STORAGE_KEY, amountToCents, money, createLedger, restoreLedger, summariz
 const { request } = require('../../../utils/aa-cloud');
 const { saveReceipt } = require('../../../utils/aa-receipt');
 const { publicReceipt } = require('../../../utils/aa-public-receipt');
+const newBookMethods = require('./new-book');
 const { profileMethods } = require('../../../utils/user-profile');
 const { buildGroups, nextGroupName, assignGroup, GROUP_STYLES } = require('../../../utils/family-groups');
 
 module.exports = (wx, settlementPage = false) => ({
   ...profileMethods(wx),
+  ...newBookMethods(wx),
   data: {
     profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true, invitationProfile: false,
+    newMemberPanel: false, newMemberIndex: -1, newMemberName: '', newMemberFamily: '', newMemberMe: false, newMemberError: '', newGroupPanel: false, newGroupName: '', newGroupOriginal: '', newGroupError: '', groupSuggestions: [], suggestionRound: 0, creatorPanel: false, createdInvite: false,
     invitedPanel: false, invitedChoices: [],
     memberMenu: -1, teamPanel: false, teamChoice: '', bindingMember: -1, visitors: [],
     settlementPage, listMode: false, memberView: false, books: [], identity: {}, hideInvited: true, claimPanel: false, claimChoices: [], claimIndex: -1, bindingsPanel: false, bindings: [],
@@ -43,6 +46,7 @@ module.exports = (wx, settlementPage = false) => ({
         this.ledgerId = this.ledgerId || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
         this.revision = this.revision || 0;
         this.setData({ cloudReady: true });
+        await this.loadProfile();
         return;
       }
       if (shared) {
@@ -333,7 +337,7 @@ module.exports = (wx, settlementPage = false) => ({
       if (this.data.draftMode === 'family') ledger = configureSettlement(ledger, 'family', this.data.familyDraft.map((item) => item.family));
       if (ledger.settlementMode === 'family') ledger = configureRepresentatives(ledger, this.data.familyDraft.map((item, index) => item.representative ? index : -1).filter((index) => index >= 0));
       ledger = configureFreeMembers(ledger, this.data.familyDraft.map((item, index) => item.free ? index : -1).filter((index) => index >= 0));
-      await this.commit(ledger);
+      if (await this.commit(ledger)) this.setData({ createdInvite: true });
     } catch (error) { this.setData({ error: error.message }); }
   },
   render() {
@@ -502,7 +506,10 @@ module.exports = (wx, settlementPage = false) => ({
   onDraftMode(event) {
     this.onClearFamilySelection();
     if (['personal', 'family'].includes(event.detail.value)) this.setData({ draftMode: event.detail.value, error: '' });
-    if (this.data.draftMode === 'family') this.refreshGroups();
+    if (this.data.draftMode === 'family') {
+      if (!this.data.ready) this.ensureNewGroups();
+      this.refreshGroups();
+    }
   },
   onInvitedOpen() {
     if (this.data.busy || this.data.readOnly) return;

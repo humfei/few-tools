@@ -306,3 +306,22 @@ button.invited-edit { display: flex; align-items: center; gap: 8rpx; width: auto
 .overview-stats > .overview-balance > .overview-representative { font-size: 27rpx; font-weight: 500; }
 .overview-group { display: flex; justify-content: space-between; align-items: center; gap: 16rpx; margin-top: 22rpx; padding: 16rpx 18rpx; background: rgba(255,253,247,.5); border-radius: 10rpx; font-size: 24rpx; color: #71604a; }
 .overview-group > text:last-child { font-size: 27rpx; font-variant-numeric: tabular-nums; }
+
+.new-book-setup { margin-bottom: 160rpx; }
+.new-group { padding: 18rpx 0; border-bottom: 1rpx solid #ded6c7; }
+.new-group-heading,.new-member-row { display: flex; align-items: center; gap: 10rpx; }
+.new-group-heading { min-height: 68rpx; }
+.new-group-name,.new-member-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.new-group-name { font-weight: 600; font-size: 30rpx; }
+.new-group-heading button { font-size: 23rpx; }
+.new-member-row { min-height: 88rpx; border-top: 1rpx solid #eee8dc; font-size: 29rpx; }
+.new-me-tag { font-size: 22rpx; color: #52724c; }
+button.new-add-member { width: 100%; text-align: left; margin: 0; padding: 22rpx 0; background: transparent; color: #71604a; font-size: 27rpx; font-weight: normal; }
+.new-add-member::after { border: 0; }
+.new-self-option { display: flex; align-items: center; gap: 12rpx; padding: 24rpx 0; font-size: 28rpx; }
+.new-book-footer { position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); border-top: 1rpx solid #ded6c7; background: #f8f5ee; display: flex; align-items: center; gap: 24rpx; }
+.new-book-footer > text { font-size: 25rpx; color: #82776a; }
+.new-book-footer > button { flex: 1; margin: 0; }
+.new-suggestion-heading,.created-invite { display: flex; align-items: center; justify-content: space-between; margin: 20rpx 0; font-size: 25rpx; color: #71604a; }
+.new-suggestions { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.new-suggestions button { width: auto; margin: 0; padding: 12rpx 18rpx; background: #eee8dc; border-radius: 10rpx; color: #71604a; font-size: 26rpx; }
