@@ -18,7 +18,7 @@ const tools = [
     keywords: ['锄大地', '大老二', '扑克牌', '计分', '记分', 'big two'],
     path: '/pages/tools/big-two/index',
   },
-  { id: 'image-compressor', name: '图片工具', description: '压缩 · 裁切 · 加水印', category: '图片工具', badge: '图', keywords: ['图片', '压缩', '裁切', '水印', '证件照'], path: '/pages/tools/image-compressor/index' },
+  { id: 'image-compressor', name: '图片工具', description: '压缩 · 加水印', category: '图片工具', badge: '图', keywords: ['图片', '压缩', '水印'], path: '/pages/tools/image-compressor/index' },
   {
     id: 'random-choice', name: '随机决定', description: '抽签选择 · 随机分组',
     category: '生活工具', badge: '签',

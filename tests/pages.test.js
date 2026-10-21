@@ -290,7 +290,7 @@ test('水印独立使用原尺寸PNG，切换模式清除旧结果且压缩不�
   page.canvasNode = async () => ({ createImage: () => ({ width: 3000, height: 2000, set src(value) { this.onload(); } }), getContext: () => context });
   page.reviewImage = async () => {};
   page.originalBytes = 1000;
-  page.setData({ source: 'sample.png', sizeIndex: 0 });
+  page.setData({ source: 'sample.png', watermarkPosition: 0 });
   page.onMode({ currentTarget: { dataset: { mode: 'watermark' } } });
   await page.onCompress();
   assert.equal(exports.length, 0);
@@ -306,9 +306,9 @@ test('水印独立使用原尺寸PNG，切换模式清除旧结果且压缩不�
   assert.equal(page.data.result, '');
   await page.onCompress();
   assert.equal(exports[1].fileType, 'jpg');
-  assert.equal(exports[1].destWidth, 800);
+  assert.equal(exports[1].destWidth, 3000);
   assert.equal(watermarks, 1);
-  assert.equal(backgrounds, 1);
+  assert.equal(backgrounds, 7);
 });
 test('随机和日期修改输入后清除旧结果，计算错误不展示旧值', () => {
   const random = loadPage('pages/tools/random-choice/index.js');
@@ -350,9 +350,9 @@ test('图片处理使用白底和指定尺寸，失败释放忙碌状态且保�
   await page.onCompress();
   assert.equal(filled, true);
   assert.equal(exported.fileType, 'jpg');
-  assert.equal(exported.quality, 0.75);
-  assert.equal(exported.destWidth, 1920);
-  assert.equal(exported.destHeight, 1440);
+  assert.ok(exported.quality > 0.9);
+  assert.equal(exported.destWidth, 4000);
+  assert.equal(exported.destHeight, 3000);
   assert.equal(page.data.comparison, '比原图减小 50.0%');
   await page.onSave();
   assert.equal(page.data.needPermission, true);
@@ -380,37 +380,43 @@ test('重新选图清空旧图，取消及超限不展示图片', async () => {
   assert.equal(page.data.busy, false);
 });
 
-test('证件照按裁切选区导出，预览和保存复用同一文件，参数变化清除旧结果', async () => {
-  let drawn;
-  let exported;
-  let previewed;
-  let saved;
-  const page = loadPage('pages/tools/image-compressor/index.js', {
-    canvasToTempFilePath(options) { exported = options; options.success({ tempFilePath: 'crop.jpg' }); },
-    getFileSystemManager: () => ({ getFileInfo: (options) => options.success({ size: 1234 }) }),
-    previewImage(options) { previewed = options.urls[0]; },
-    saveImageToPhotosAlbum(options) { saved = options.filePath; options.success({}); },
-    showToast() {},
-  });
-  page.reviewImage = async () => {};
+test('压缩模式互斥保留各自参数，切换及清空不沿用旧结果', () => {
+  const page = loadPage('pages/tools/image-compressor/index.js');
   page.onLoad();
-  page.originalBytes = 10000;
-  page.setData({ source: 'original.jpg', sourceWidth: 1200, sourceHeight: 900 });
-  page.canvasNode = async () => ({ createImage: () => ({ width: 1200, height: 900, set src(value) { this.onload(); } }), getContext: () => ({ fillRect() {}, drawImage(...args) { drawn = args; } }) });
-  page.onMode({ currentTarget: { dataset: { mode: 'crop' } } });
-  page.onCrop({ currentTarget: { dataset: { field: 'cropIndex' } }, detail: { value: '5' } });
-  await page.onCompress();
-  assert.equal(drawn.length, 9);
-  assert.deepEqual([exported.destWidth, exported.destHeight], [295, 413]);
-  assert.equal(exported.quality, 0.95);
-  assert.equal(page.data.resultSize, '1.2 KB');
-  page.onPreview();
-  await page.onSave();
-  assert.equal(saved, previewed);
-  assert.equal(saved, 'crop.jpg');
-  page.onCrop({ currentTarget: { dataset: { field: 'cropX' } }, detail: { value: 10 } });
+  page.originalBytes = 1024 * 1000;
+  page.setData({ result: 'old' });
+  page.onCompression({ currentTarget: { dataset: { field: 'ratio', value: 25 } } });
+  assert.equal(page.data.targetKB, '');
+  page.onCompressionMode({ currentTarget: { dataset: { mode: 'size' } } });
   assert.equal(page.data.result, '');
+  page.onCompression({ currentTarget: { dataset: { field: 'targetKB' } }, detail: { value: '500' } });
+  assert.equal(page.data.ratio, 25);
+  page.onCompression({ currentTarget: { dataset: { field: 'targetKB' } }, detail: { value: '' } });
+  assert.equal(page.data.targetKB, '');
+  page.onMode({ currentTarget: { dataset: { mode: 'crop' } } });
+  assert.equal(page.data.mode, 'compress');
 });
+
+test('水印处理中修改参数使旧结果失效，离开页面取消自动预览', async () => {
+  let release;
+  const page = loadPage('pages/tools/image-compressor/index.js', {
+    canvasToTempFilePath(options) { options.success({ tempFilePath: 'old.png' }); },
+    getFileSystemManager: () => ({ getFileInfo: (options) => options.success({ size: 100 }) }),
+  });
+  page.onLoad();
+  page.setData({ mode: 'watermark', source: 'image', watermarkPosition: 0, watermarkText: '旧文字' });
+  page.canvasNode = async () => ({ createImage: () => ({ width: 100, height: 100, set src(value) { this.onload(); } }), getContext: () => ({ save() {}, restore() {}, measureText: () => ({ width: 10 }), drawImage() {}, strokeText() {}, fillText() {} }) });
+  page.reviewImage = () => new Promise((resolve) => { release = resolve; });
+  const processing = page.onCompress();
+  while (!release) await new Promise((resolve) => setImmediate(resolve));
+  page.onWatermark({ currentTarget: { dataset: { field: 'watermarkText' } }, detail: { value: '新文字' } });
+  assert.equal(page.data.watermarkText, '新文字');
+  release();
+  await processing;
+  assert.equal(page.data.result, '');
+  page.onUnload();
+});
+
 test('AA账本写入失败保留表单，恢复和修改删除重算正确', async () => {
   let stored = '';
   let fail = false;
@@ -771,4 +777,51 @@ test('图片审核服务失败清空原图和旧结果，不能预览或保存',
   page.onPreview();
   await page.onSave();
   assert.equal(saved, 0);
+});
+
+
+test('目标大小等于或超过原图及百分百比例均不允许生成', async () => {
+  const page = loadPage('pages/tools/image-compressor/index.js');
+  page.onLoad();
+  page.originalBytes = 100 * 1024;
+  page.setData({ source: 'original.jpg' });
+  let canvasCalls = 0;
+  page.canvasNode = async () => { canvasCalls += 1; throw new Error('不应开始处理'); };
+  page.onCompressionMode({ currentTarget: { dataset: { mode: 'size' } } });
+  for (const value of ['100', '101', '0', '']) {
+    page.onCompression({ currentTarget: { dataset: { field: 'targetKB' } }, detail: { value } });
+    await page.onCompress();
+    assert.match(page.data.error, /目标大小/);
+    assert.equal(page.data.result, '');
+  }
+  page.onCompressionMode({ currentTarget: { dataset: { mode: 'ratio' } } });
+  page.onCompression({ currentTarget: { dataset: { field: 'ratio' } }, detail: { value: '100' } });
+  await page.onCompress();
+  assert.match(page.data.error, /比例/);
+  assert.equal(canvasCalls, 0);
+  assert.deepEqual(Array.from(page.data.targetPresets), [100, 200, 500, 1024]);
+  page.originalBytes = 1000;
+  page.onCompression({ currentTarget: { dataset: { field: 'ratio' } }, detail: { value: '50' } });
+  assert.ok(page.data.targetKB * 1024 < 1000);
+  page.onUnload();
+});
+
+
+test('比例滑块连续变化自动合并处理，切换大小模式不覆盖比例', async () => {
+  const page = loadPage('pages/tools/image-compressor/index.js');
+  page.onLoad();
+  page.originalBytes = 1024 * 1000;
+  page.setData({ source: 'original.jpg' });
+  let calls = 0;
+  page.onCompress = async () => { calls += 1; };
+  for (const value of [30, 40, 60]) page.onCompression({ currentTarget: { dataset: { field: 'ratio' } }, detail: { value } });
+  assert.equal(page.data.targetKB, '');
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  assert.equal(calls, 1);
+  page.setData({ busy: true });
+  page.onCompressionMode({ currentTarget: { dataset: { mode: 'size' } } });
+  page.onCompression({ currentTarget: { dataset: { field: 'targetKB', value: 200 } } });
+  assert.equal(page.data.ratio, 60);
+  assert.equal(page.data.targetKB, 200);
+  page.onUnload();
 });

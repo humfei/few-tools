@@ -1,8 +1,7 @@
 const { request } = require('../../../utils/aa-cloud');
 const { profileMethods } = require('../../../utils/user-profile');
-const { fitImage, formatBytes } = require('../../../utils/image-compressor');
+const { fitImage, formatBytes, compressToTarget } = require('../../../utils/image-compressor');
 const { POSITIONS, validateWatermark, drawWatermark } = require('../../../utils/image-watermark');
-const { CROP_PRESETS, cropPlan, cropPreview } = require('../../../utils/image-crop');
 
 function call(name, options) {
   return new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
@@ -10,17 +9,47 @@ function call(name, options) {
 
 Page({
   ...profileMethods(wx),
-  data: { source: '', sourceSize: '', sourceWidth: 0, sourceHeight: 0, quality: 75, sizes: ['最长边 800 像素', '最长边 1280 像素', '最长边 1920 像素', '最长边 2560 像素'], sizeIndex: 2, result: '', resultSize: '', resultWidth: 0, resultHeight: 0, comparison: '', busy: false, error: '', needPermission: false },
+  data: { mode: 'compress', compressionMode: 'ratio', source: '', sourceSize: '', originalSize: 0, sourceWidth: 0, sourceHeight: 0, ratio: 50, targetKB: '', targetPresets: [100, 200, 500, 1024], result: '', resultSize: '', resultWidth: 0, resultHeight: 0, comparison: '', busy: false, error: '', needPermission: false },
   onLoad() {
-    this.setData({ mode: 'compress', resultFormat: '', watermarkText: '', watermarkPosition: 0, watermarkPositions: ['右下角', '左下角', '右上角', '左上角', '居中', '全屏水印'], watermarkScale: 4, watermarkOpacity: 60, watermarkColor: 'white', cropPresets: CROP_PRESETS, cropIndex: 0, cropZoom: 100, cropX: 50, cropY: 50, cropView: null });
+    this.setData({ watermarkText: '', watermarkPosition: 5, watermarkPositions: ['右下', '左下', '右上', '左上', '居中', '全屏水印'], watermarkScale: 4, watermarkOpacity: 60, watermarkColor: 'white' });
   },
   onMode(event) {
-    if (this.data.busy) return;
-    this.update({ mode: event.currentTarget.dataset.mode, result: '', comparison: '', error: '', needPermission: false });
-    if (this.data.mode === 'crop') this.refreshCrop();
+    if (this.data.busy || !['compress', 'watermark'].includes(event.currentTarget.dataset.mode)) return;
+    this.invalidate();
+    this.update({ mode: event.currentTarget.dataset.mode, error: '', needPermission: false });
+    this.schedulePreview();
   },
-  onUnload() { this.closed = true; },
+  onUnload() { this.closed = true; clearTimeout(this.previewTimer); this.revision = (this.revision || 0) + 1; },
   update(data) { if (!this.closed) this.setData(data); },
+  invalidate() {
+    this.revision = (this.revision || 0) + 1;
+    clearTimeout(this.previewTimer);
+    this.update({ result: '', resultSize: '', comparison: '' });
+  },
+  schedulePreview() {
+    clearTimeout(this.previewTimer);
+    if (this.closed || !this.data.source || this.data.error) return;
+    if (this.data.mode === 'watermark' && !this.data.watermarkText.trim()) return;
+    this.previewTimer = setTimeout(() => { this.previewPending = true; this.onCompress(); }, 300);
+  },
+  onCompressionMode(event) {
+    const compressionMode = event.currentTarget.dataset.mode;
+    if (this.saving || !['ratio', 'size'].includes(compressionMode) || compressionMode === this.data.compressionMode) return;
+    this.invalidate();
+    this.update({ compressionMode, error: '' });
+    this.schedulePreview();
+  },
+  onCompression(event) {
+    if (this.saving) return;
+    const field = event.currentTarget.dataset.field;
+    if (field !== (this.data.compressionMode === 'size' ? 'targetKB' : 'ratio')) return;
+    const value = event.currentTarget.dataset.value !== undefined ? event.currentTarget.dataset.value : event.detail.value;
+    this.invalidate();
+    const number = Number(value);
+    const invalid = !Number.isFinite(number) || number <= 0 || (field === 'ratio' ? number >= 100 : this.originalBytes && number * 1024 >= this.originalBytes);
+    this.update({ [field]: value, error: invalid ? (field === 'ratio' ? '比例需大于 0、小于 100%' : '目标大小需大于 0 且小于原图') : '' });
+    if (!invalid) this.schedulePreview();
+  },
   onChooseSource() {
     if (this.data.busy) return;
     wx.showActionSheet({
@@ -33,7 +62,8 @@ Page({
   },
   async onChoose(event) {
     if (this.data.busy) return;
-    this.update({ busy: true, error: '', source: '', result: '', comparison: '', cropView: null });
+    this.invalidate();
+    this.update({ busy: true, error: '', source: '', originalSize: 0, result: '', comparison: '', cropView: null });
     try {
       if (!await this.ensureProfilePrivacy()) throw new Error(this.data.profileError || '请先同意隐私指引');
       const chat = event && event.currentTarget.dataset.source === 'chat';
@@ -49,35 +79,19 @@ Page({
       await this.reviewImage(path);
       if (this.closed) return;
       this.originalBytes = file.size;
-      this.update({ source: path, sourceSize: formatBytes(file.size), sourceWidth: info.width, sourceHeight: info.height, result: '', comparison: '' });
-      this.update({ cropZoom: 100, cropX: 50, cropY: 50 });
-      if (this.data.mode === 'crop') this.refreshCrop();
+      this.update({ source: path, originalSize: file.size, sourceSize: formatBytes(file.size), sourceWidth: info.width, sourceHeight: info.height, result: '', comparison: '' });
+      this.update({ ratio: 50, targetKB: Number((file.size / 2048).toFixed(3)) });
     } catch (error) {
       if (!/cancel/i.test(error.errMsg || '')) this.update({ error: error.message || '读取失败，请检查相册权限或换张图片' });
-    } finally { this.update({ busy: false }); }
+    } finally { this.update({ busy: false }); this.schedulePreview(); }
   },
-  onQuality(event) { if (!this.data.busy) this.update({ quality: event.detail.value, result: '', comparison: '' }); },
-  onSize(event) { if (!this.data.busy) this.update({ sizeIndex: Number(event.detail.value), result: '', comparison: '' }); },
   onWatermark(event) {
-    if (this.data.busy) return;
     const field = event.currentTarget.dataset.field;
     if (!['watermarkText', 'watermarkPosition', 'watermarkScale', 'watermarkOpacity', 'watermarkColor'].includes(field)) return;
     const value = ['watermarkPosition', 'watermarkScale', 'watermarkOpacity'].includes(field) ? Number(event.detail.value) : event.detail.value;
-    this.update({ [field]: value, result: '', comparison: '', error: '' });
-  },
-  onCrop(event) {
-    if (this.data.busy) return;
-    const field = event.currentTarget.dataset.field;
-    if (!['cropIndex', 'cropZoom', 'cropX', 'cropY'].includes(field)) return;
-    this.update({ [field]: Number(event.detail.value), result: '', comparison: '', error: '' });
-    this.refreshCrop();
-  },
-  refreshCrop() {
-    if (!this.data.source) return;
-    try {
-      const plan = cropPlan(this.data.sourceWidth, this.data.sourceHeight, CROP_PRESETS[this.data.cropIndex], this.data.cropZoom / 100, this.data.cropX, this.data.cropY);
-      this.update({ cropView: cropPreview(this.data.sourceWidth, this.data.sourceHeight, plan), cropOutput: `${plan.width} × ${plan.height}`, cropUpscaled: plan.upscaled });
-    } catch (error) { this.update({ cropView: null, error: error.message }); }
+    this.invalidate();
+    this.update({ [field]: value, error: '' });
+    this.schedulePreview();
   },
   canvasNode() {
     return new Promise((resolve, reject) => {
@@ -107,43 +121,60 @@ Page({
   },
   async onCompress() {
     if (this.data.busy || !this.data.source) return;
+    clearTimeout(this.previewTimer);
+    this.previewPending = false;
+    const revision = this.revision || 0;
+    const settings = { ...this.data };
     this.update({ busy: true, error: '', result: '', comparison: '' });
     try {
-      const watermark = this.data.mode === 'watermark' ? validateWatermark({ text: this.data.watermarkText, position: POSITIONS[this.data.watermarkPosition], scale: this.data.watermarkScale, opacity: this.data.watermarkOpacity, color: this.data.watermarkColor }) : null;
+      const watermark = settings.mode === 'watermark' ? validateWatermark({ text: settings.watermarkText, position: POSITIONS[settings.watermarkPosition], scale: settings.watermarkScale, opacity: settings.watermarkOpacity, color: settings.watermarkColor }) : null;
+      let target;
+      if (!watermark) {
+        const ratio = Number(settings.ratio);
+        if (settings.compressionMode !== 'size' && (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 100)) throw new Error('比例需大于 0、小于 100%');
+        target = settings.compressionMode === 'size' ? Math.floor(Number(settings.targetKB) * 1024) : Math.floor(this.originalBytes * ratio / 100);
+        if (!Number.isFinite(target) || target < 1 || !this.originalBytes || target >= this.originalBytes) throw new Error('目标大小需大于 0 且小于原图');
+      }
       const canvas = await this.canvasNode();
       const image = canvas.createImage();
       await new Promise((resolve, reject) => {
         image.onload = resolve;
         image.onerror = () => reject(new Error('图片解码失败，请换张图片'));
-        image.src = this.data.source;
+        image.src = settings.source;
       });
       if (this.closed) return;
-      if (watermark && (Math.max(image.width, image.height) > 4096 || image.width * image.height > 16000000)) throw new Error('原尺寸水印支持最长边 4096 像素、1600 万像素以内的图片，请选择较小的图片');
-      const crop = this.data.mode === 'crop' ? cropPlan(image.width, image.height, CROP_PRESETS[this.data.cropIndex], this.data.cropZoom / 100, this.data.cropX, this.data.cropY) : null;
-      const size = crop || (watermark ? { width: image.width, height: image.height } : fitImage(image.width, image.height, [800, 1280, 1920, 2560][this.data.sizeIndex]));
-      canvas.width = size.width;
-      canvas.height = size.height;
-      const context = canvas.getContext('2d');
-      if (!watermark) {
-        context.fillStyle = '#ffffff';
-        context.fillRect(0, 0, size.width, size.height);
+      if (watermark && (Math.max(image.width, image.height) > 4096 || image.width * image.height > 16000000)) throw new Error('请选择最长边 4096 像素以内的图片');
+      const render = async (width, height, quality) => {
+        canvas.width = width; canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (!watermark) { context.fillStyle = '#ffffff'; context.fillRect(0, 0, width, height); }
+        context.drawImage(image, 0, 0, width, height);
+        if (watermark) drawWatermark(context, width, height, watermark);
+        const output = await call('canvasToTempFilePath', { canvas, width, height, destWidth: width, destHeight: height, fileType: watermark ? 'png' : 'jpg', quality });
+        const file = await new Promise((resolve, reject) => wx.getFileSystemManager().getFileInfo({ filePath: output.tempFilePath, success: resolve, fail: reject }));
+        return { path: output.tempFilePath, size: file.size, width, height };
+      };
+      let output;
+      if (watermark) output = await render(image.width, image.height, 1);
+      else {
+        output = await compressToTarget(image.width, image.height, target, render);
       }
-      if (crop) context.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, size.width, size.height);
-      else context.drawImage(image, 0, 0, size.width, size.height);
-      if (watermark) drawWatermark(context, size.width, size.height, watermark);
-      const output = await call('canvasToTempFilePath', { canvas, width: size.width, height: size.height, destWidth: size.width, destHeight: size.height, fileType: watermark ? 'png' : 'jpg', quality: watermark ? 1 : crop ? 0.95 : this.data.quality / 100 });
-      const file = await new Promise((resolve, reject) => wx.getFileSystemManager().getFileInfo({ filePath: output.tempFilePath, success: resolve, fail: reject }));
-      await this.reviewImage(output.tempFilePath, watermark ? watermark.text : '');
-      if (this.closed) return;
-      const reduction = this.originalBytes - file.size;
-      this.update({ result: output.tempFilePath, resultFormat: watermark ? 'PNG' : 'JPEG', resultSize: formatBytes(file.size), resultWidth: size.width, resultHeight: size.height, comparison: watermark ? '原图尺寸 · 已添加文字水印' : crop ? `已裁切 · ${crop.upscaled ? '原图选区较小，已放大到预设尺寸' : '按所选范围导出'}` : reduction > 0 ? `比原图减小 ${((reduction / this.originalBytes) * 100).toFixed(1)}%` : '输出未小于原图，可降低质量或尺寸后重试' });
-      if (!this.closed && wx.pageScrollTo) wx.pageScrollTo({ scrollTop: 0, duration: 200 });
-    } catch (error) { this.update({ error: error.message || '处理失败，请尝试更小的输出尺寸' }); }
-    finally { this.update({ busy: false }); }
+      if (this.closed || revision !== (this.revision || 0)) return;
+      await this.reviewImage(output.path, watermark ? watermark.text : '');
+      if (this.closed || revision !== (this.revision || 0)) return;
+      const reduction = this.originalBytes - output.size;
+      this.update({ result: output.path, resultSize: formatBytes(output.size), resultWidth: output.width, resultHeight: output.height, comparison: reduction > 0 ? `比原图减小 ${((reduction / this.originalBytes) * 100).toFixed(1)}%` : '' });
+    } catch (error) {
+      if (revision === (this.revision || 0)) this.update({ error: error.message || '处理失败，请重试' });
+    } finally {
+      this.update({ busy: false });
+      if (this.previewPending || revision !== (this.revision || 0)) this.schedulePreview();
+    }
   },
   onPreview() { if (this.data.result) wx.previewImage({ urls: [this.data.result] }); },
   async onSave() {
     if (!this.data.result || this.data.busy) return;
+    this.saving = true;
     this.update({ busy: true, error: '', needPermission: false });
     try {
       await call('saveImageToPhotosAlbum', { filePath: this.data.result });
@@ -151,6 +182,6 @@ Page({
     } catch (error) {
       const permission = /auth|deny|denied/i.test(error.errMsg || '');
       this.update({ error: permission ? '需要相册写入权限，请在设置中允许后重试' : '保存未完成，请重试', needPermission: permission });
-    } finally { this.update({ busy: false }); }
+    } finally { this.saving = false; this.update({ busy: false }); }
   },
 });

@@ -25,7 +25,7 @@ test('图片工具恢复后可搜索排序，路由和上传包均包含', () =>
   const { orderTools } = require('../miniprogram/utils/tool-order');
   const app = require('../miniprogram/app.json');
   const project = require('../project.config.json');
-  for (const keyword of ['图片', '水印', '裁切', '证件照']) assert.equal(filterTools(tools, keyword)[0].id, 'image-compressor');
+  for (const keyword of ['图片', '水印', '压缩']) assert.equal(filterTools(tools, keyword)[0].id, 'image-compressor');
   assert.equal(orderTools(tools, ['image-compressor', 'text-counter']).some((tool) => tool.id === 'image-compressor'), true);
   assert.equal(app.pages.includes('pages/tools/image-compressor/index'), true);
   assert.ok(!project.packOptions.ignore.some((rule) => rule.type === 'folder' && rule.value === 'pages/tools/image-compressor'));

@@ -1,29 +1,43 @@
 @import "../../../styles/tool-form.wxss";
-.image-preview { width: 100%; height: 320rpx; margin-top: 24rpx; background: #eee8dc; border-radius: 12rpx; }
-.image-empty { padding: 40rpx 0 12rpx; text-align: center; color: var(--color-muted); }
-.image-mark { font-size: 80rpx; color: #9b8a71; }
-.source-info { margin-top: 12rpx; font-size: 22rpx; color: var(--color-muted); }
-.picker-arrow { float: right; }
-.quality-label { display: flex; justify-content: space-between; margin-top: 28rpx; font-size: 26rpx; }
-.watermark-colors { display: flex; gap: 36rpx; font-size: 26rpx; }
-.result-preview { margin: 8rpx 0 24rpx; }
+.image-tool { padding-bottom: calc(24rpx + env(safe-area-inset-bottom)); }
+.preview-stage { position: relative; overflow: hidden; height: 340rpx; border-radius: 16rpx; background: #eae5dc; }
+.watermark-page .preview-stage { height: 52vh; min-height: 420rpx; }
+.image-preview { width: 100%; height: 100%; display: block; }
+.image-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #827561; font-size: 28rpx; }
+.image-mark { font-size: 70rpx; font-weight: 300; margin-bottom: 12rpx; }
+.change-image { position: absolute; bottom: 16rpx; right: 16rpx; margin: 0; padding: 0 22rpx; line-height: 56rpx; background: rgba(255,253,248,.92); color: #5e5141; font-size: 23rpx; border-radius: 28rpx; }
+.source-info { display: flex; justify-content: space-between; padding: 12rpx 4rpx; font-size: 23rpx; color: var(--color-muted); }
+.controls { margin-top: 16rpx; padding: 22rpx; }
+.control-heading { display: flex; align-items: center; justify-content: space-between; font-size: 28rpx; margin-bottom: 14rpx; }
+.custom-value { display: flex; align-items: center; gap: 12rpx; color: #8b715d; font-size: 24rpx; }
+.custom-value input { width: 130rpx; height: 60rpx; padding: 0 12rpx; text-align: right; background: #f0ebe2; border-radius: 8rpx; color: #302e29; }
+.preset-row { display: flex; flex-wrap: wrap; gap: 12rpx; margin-bottom: 26rpx; }
+.size-presets button.preset { width: calc((100% - 36rpx) / 4); }
+button.preset { flex: none; width: calc((100% - 48rpx) / 5); min-width: 0; max-width: none; padding: 0; margin: 0; line-height: 66rpx; font-size: 25rpx; border-radius: 10rpx; color: #756650; background: #f1ede5; }
+button.preset.selected { color: #aa4829; background: #f2e1d4; }
+.image-tool .compress-action { display: block; width: 100%; max-width: none; box-sizing: border-box; margin: 8rpx 0 0; }
+.watermark-input { height: 66rpx; padding: 0 16rpx; font-size: 28rpx; background: #f7f1e6; border: 1rpx solid #c7b49c; border-radius: 8rpx; }
+.position-row { display: flex; gap: 8rpx; margin: 16rpx 0 8rpx; }
+.position-option { flex: 1; text-align: center; line-height: 54rpx; font-size: 23rpx; border-radius: 8rpx; background: #f1ede5; }
+.position-option.selected { background: #f2e1d4; }
+.position-option radio { display: none; }
+.compact-row { display: flex; align-items: center; min-height: 54rpx; font-size: 24rpx; gap: 12rpx; }
+.compact-row slider { flex: 1; margin: 8rpx 14rpx; }
+.compact-row .value { width: 64rpx; text-align: right; color: #8b715d; }
+.color-options { display: flex; gap: 26rpx; margin-left: auto; }
+.color-options radio { transform: scale(.7); }
+.save-action { margin-top: 16rpx; }
+.processing-status { position: absolute; top: 16rpx; left: 16rpx; display: flex; align-items: center; gap: 10rpx; background: rgba(255,253,248,.94); padding: 10rpx 16rpx; border-radius: 24rpx; font-size: 22rpx; color: #7b6857; }
+.spinner { width: 20rpx; height: 20rpx; border: 3rpx solid #d9cbbb; border-top-color: #b94f2b; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .processing-canvas { position: fixed; left: -9999px; top: 0; width: 256px; height: 256px; pointer-events: none; }
-.option-grid { display: flex; flex-wrap: wrap; gap: 12rpx; }
-.radio-option { display: flex; align-items: center; min-height: 76rpx; width: calc(50% - 6rpx); padding: 12rpx 10rpx; border: 1rpx solid #dfd9ce; border-radius: 12rpx; background: #faf7f0; font-size: 24rpx; box-sizing: border-box; }
-.radio-option radio { transform: scale(0.78); flex-shrink: 0; }
-.radio-selected { border-color: #bb8c70; background: #f4e9dc; }
-.photo-presets { display: flex; flex-direction: column; gap: 12rpx; }
-.photo-presets .radio-option { width: 100%; }
-.preset-detail { color: #827e74; font-size: 21rpx; margin-top: 4rpx; }
-.watermark-input { height: 100rpx; padding: 0 22rpx; border: 2rpx solid #b79071; border-radius: 12rpx; background: #fffbef; box-shadow: inset 4rpx 0 0 #b94f2b; }
-.preview-summary { margin-top: 16rpx; padding: 20rpx; border: 1rpx solid #d4d9c7; border-radius: 12rpx; background: #f0f3e8; }
-.preview-title { font-size: 25rpx; color: #576252; }
-.preview-title text { margin-left: 16rpx; font-size: 32rpx; font-weight: 600; }
-.crop-stage { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; align-items: center; margin-top: 24rpx; padding: 16rpx 0; background: #e9e4d9; border-radius: 12rpx; }
-.crop-frame { position: relative; overflow: hidden; border: 2rpx solid #fffdf8; box-shadow: 0 0 0 1rpx #72664f; }
-.crop-image { position: absolute; max-width: none; }
-.crop-guide { position: absolute; pointer-events: none; background: rgba(255,255,255,0.65); }
-.crop-guide-v1, .crop-guide-v2 { width: 1rpx; height: 100%; top: 0; }
-.crop-guide-v1 { left: 33.333%; } .crop-guide-v2 { left: 66.667%; }
-.crop-guide-h1, .crop-guide-h2 { height: 1rpx; width: 100%; left: 0; }
-.crop-guide-h1 { top: 33.333%; } .crop-guide-h2 { top: 66.667%; }
+
+button.preset[disabled] { color: #b4ada2; background: #f5f2ec; }
+
+.ratio-value { color: #b94f2b; font-weight: 600; }
+.ratio-slider { margin: 24rpx 10rpx 12rpx; }
+.slider-scale { display: flex; justify-content: space-between; color: #9b8d7b; font-size: 22rpx; margin-bottom: 26rpx; }
+
+.compression-tabs { display: flex; padding: 6rpx; gap: 6rpx; margin-bottom: 24rpx; background: #f0ebe2; border-radius: 12rpx; }
+button.compression-tab { flex: 1; width: 0; margin: 0; padding: 0; line-height: 64rpx; font-size: 26rpx; font-weight: normal; color: #8b7b68; background: transparent; border-radius: 8rpx; }
+button.compression-tab.active { color: #a6492b; background: #fffdf8; font-weight: 600; }

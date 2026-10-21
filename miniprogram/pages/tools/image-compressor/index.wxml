@@ -1,41 +1,36 @@
-<view class="page-shell">
-  <view class="tool-tabs"><button class="tool-tab {{mode === 'compress' ? 'active' : ''}}" disabled="{{busy}}" data-mode="compress" bindtap="onMode">图片压缩</button><button class="tool-tab {{mode === 'crop' ? 'active' : ''}}" disabled="{{busy}}" data-mode="crop" bindtap="onMode">图片裁切</button><button class="tool-tab {{mode === 'watermark' ? 'active' : ''}}" disabled="{{busy}}" data-mode="watermark" bindtap="onMode">加水印</button></view>
-  <view class="surface tool-paper">
-    <view class="tool-kicker">图片处理</view><view class="section-heading">{{mode === 'watermark' ? '添加文字水印' : mode === 'crop' ? '裁切图片' : '压缩图片'}}</view>
-    <view wx:if="{{source && mode === 'crop' && cropView && !result}}" class="crop-stage">
-      <view class="crop-frame" style="width: {{cropView.frameWidth}}rpx; height: {{cropView.frameHeight}}rpx;">
-        <image class="crop-image" src="{{source}}" mode="scaleToFill" style="width: {{cropView.imageWidth}}rpx; height: {{cropView.imageHeight}}rpx; left: {{cropView.left}}rpx; top: {{cropView.top}}rpx;" />
-        <view class="crop-guide crop-guide-v1"></view><view class="crop-guide crop-guide-v2"></view><view class="crop-guide crop-guide-h1"></view><view class="crop-guide crop-guide-h2"></view>
-      </view>
-    </view>
-    <image wx:elif="{{source}}" class="image-preview" src="{{result || source}}" mode="aspectFit" bindtap="onPreview" />
-    <view wx:else class="image-empty"><view class="image-mark">▧</view><view>选择一张图片</view></view>
-    <view class="source-info" wx:if="{{source}}">原图 {{sourceWidth}} × {{sourceHeight}} · {{sourceSize}}</view>
-    <view class="preview-summary" wx:if="{{result}}"><view class="preview-title">{{mode === 'compress' ? '压缩后实际大小' : '预览文件大小'}} <text>{{resultSize}}</text></view><view class="source-info">{{resultWidth}} × {{resultHeight}} · {{comparison}}</view></view>
-    <button class="button button-secondary tool-submit" disabled="{{busy}}" bindtap="onChooseSource">{{source ? '换张图片' : '选择图片'}}</button>
-    <block wx:if="{{mode === 'compress'}}">
-      <view class="tool-label">输出尺寸</view><radio-group class="option-grid" bindchange="onSize"><label wx:for="{{sizes}}" wx:key="index" class="radio-option {{sizeIndex === index ? 'radio-selected' : ''}}"><radio value="{{index}}" checked="{{sizeIndex === index}}" disabled="{{busy}}" color="#b94f2b" />{{item}}</label></radio-group>
-      <view class="quality-label"><text>画质</text><text>{{quality}}%</text></view><slider min="20" max="95" step="5" value="{{quality}}" disabled="{{busy}}" activeColor="#b94f2b" backgroundColor="#dfd9ce" block-size="20" bindchange="onQuality" />
-    </block>
-    <block wx:elif="{{mode === 'crop'}}">
-      <view class="tool-label">常用比例</view><radio-group class="option-grid" data-field="cropIndex" bindchange="onCrop"><label wx:for="{{cropPresets}}" wx:key="id" wx:if="{{!item.width}}" class="radio-option {{cropIndex === index ? 'radio-selected' : ''}}"><radio value="{{index}}" checked="{{cropIndex === index}}" disabled="{{busy}}" color="#b94f2b" />{{item.label}}</label></radio-group>
-      <view class="tool-label">证件照尺寸</view><radio-group class="photo-presets" data-field="cropIndex" bindchange="onCrop"><label wx:for="{{cropPresets}}" wx:key="id" wx:if="{{item.width}}" class="radio-option {{cropIndex === index ? 'radio-selected' : ''}}"><radio value="{{index}}" checked="{{cropIndex === index}}" disabled="{{busy}}" color="#b94f2b" /><view>{{item.label}}<view class="preset-detail">{{item.detail}}</view></view></label></radio-group>
-      <block wx:if="{{source}}">
-        <view class="quality-label"><text>放大取景</text><text>{{cropZoom}}%</text></view><slider min="100" max="300" step="5" value="{{cropZoom}}" disabled="{{busy}}" activeColor="#b94f2b" block-size="20" data-field="cropZoom" bindchanging="onCrop" bindchange="onCrop" />
-        <view class="quality-label"><text>左右位置</text><text>{{cropX}}%</text></view><slider min="0" max="100" value="{{cropX}}" disabled="{{busy}}" activeColor="#b94f2b" block-size="20" data-field="cropX" bindchanging="onCrop" bindchange="onCrop" />
-        <view class="quality-label"><text>上下位置</text><text>{{cropY}}%</text></view><slider min="0" max="100" value="{{cropY}}" disabled="{{busy}}" activeColor="#b94f2b" block-size="20" data-field="cropY" bindchanging="onCrop" bindchange="onCrop" />
-      </block>
-    </block>
-    <view class="watermark-options" wx:elif="{{mode === 'watermark'}}">
-      <view class="tool-label">水印内容</view><input class="tool-field watermark-input" maxlength="40" disabled="{{busy}}" value="{{watermarkText}}" data-field="watermarkText" bindinput="onWatermark" placeholder="输入水印，例如：仅供资料审核使用" placeholder-style="color: #9b8978;" />
-      <view class="tool-label">水印位置</view><radio-group class="option-grid" data-field="watermarkPosition" bindchange="onWatermark"><label wx:for="{{watermarkPositions}}" wx:key="index" class="radio-option {{watermarkPosition === index ? 'radio-selected' : ''}}"><radio value="{{index}}" checked="{{watermarkPosition === index}}" disabled="{{busy}}" color="#b94f2b" />{{item}}</label></radio-group>
-      <view class="tool-label">文字颜色</view><radio-group class="watermark-colors" data-field="watermarkColor" bindchange="onWatermark"><label><radio value="white" checked="{{watermarkColor === 'white'}}" disabled="{{busy}}" color="#b94f2b" />白色</label><label><radio value="black" checked="{{watermarkColor === 'black'}}" disabled="{{busy}}" color="#b94f2b" />黑色</label></radio-group>
-      <view class="quality-label"><text>文字大小</text><text>短边的 {{watermarkScale}}%</text></view><slider min="2" max="8" step="1" value="{{watermarkScale}}" disabled="{{busy}}" activeColor="#b94f2b" backgroundColor="#dfd9ce" block-size="20" data-field="watermarkScale" bindchange="onWatermark" />
-      <view class="quality-label"><text>不透明度</text><text>{{watermarkOpacity}}%</text></view><slider min="10" max="100" step="5" value="{{watermarkOpacity}}" disabled="{{busy}}" activeColor="#b94f2b" backgroundColor="#dfd9ce" block-size="20" data-field="watermarkOpacity" bindchange="onWatermark" />
-    </view>
-    <button class="button button-primary tool-submit" loading="{{busy}}" disabled="{{!source || busy}}" bindtap="onCompress">{{busy ? '处理中' : mode === 'watermark' ? '预览水印效果' : mode === 'crop' ? '生成裁切预览' : '预览压缩效果与大小'}}</button>
-    <view class="tool-actions" wx:if="{{result}}"><button class="button button-secondary" bindtap="onPreview">放大预览</button><button class="button button-primary" disabled="{{busy}}" bindtap="onSave">保存相册</button></view>
+<view class="page-shell image-tool {{mode === 'watermark' ? 'watermark-page' : ''}}">
+  <view class="tool-tabs"><button class="tool-tab {{mode === 'compress' ? 'active' : ''}}" disabled="{{busy}}" data-mode="compress" bindtap="onMode">图片压缩</button><button class="tool-tab {{mode === 'watermark' ? 'active' : ''}}" disabled="{{busy}}" data-mode="watermark" bindtap="onMode">加水印</button></view>
+  <view class="preview-stage">
+    <image wx:if="{{source}}" class="image-preview" src="{{result || source}}" mode="aspectFit" bindtap="onPreview" />
+    <view wx:else class="image-empty" bindtap="onChooseSource"><view class="image-mark">＋</view><view>选择图片</view></view>
+    <view class="processing-status" wx:if="{{busy}}"><view class="spinner"></view>处理中</view>
+    <button wx:if="{{source}}" class="change-image" disabled="{{busy}}" bindtap="onChooseSource">换张图片</button>
   </view>
-  <view class="tool-error" wx:if="{{error}}">{{error}}</view><button wx:if="{{needPermission}}" class="button button-secondary tool-submit" open-type="openSetting">打开权限设置</button>
+  <view class="source-info" wx:if="{{source}}"><text>原图 {{sourceSize}}</text><text wx:if="{{result}}">处理后 {{resultSize}}</text></view>
+  <view class="surface controls">
+    <block wx:if="{{mode === 'compress'}}">
+      <view class="compression-tabs"><button class="compression-tab {{compressionMode === 'ratio' ? 'active' : ''}}" data-mode="ratio" bindtap="onCompressionMode">按比例压缩</button><button class="compression-tab {{compressionMode === 'size' ? 'active' : ''}}" data-mode="size" bindtap="onCompressionMode">压缩到固定大小</button></view>
+      <view wx:if="{{compressionMode === 'ratio'}}">
+      <view class="control-heading"><text>压缩到原图的</text><text class="ratio-value">{{ratio}}%</text></view>
+      <slider class="ratio-slider" min="1" max="99" step="1" value="{{ratio}}" activeColor="#b94f2b" backgroundColor="#dfd9ce" block-size="22" data-field="ratio" bindchanging="onCompression" bindchange="onCompression" />
+      <view class="slider-scale"><text>1%</text><text>99%</text></view>
+      </view>
+      <view wx:else>
+      <view class="control-heading"><text>目标大小</text><view class="custom-value"><input type="digit" value="{{targetKB}}" placeholder="自定义" data-field="targetKB" bindinput="onCompression" /><text>KB</text></view></view>
+      <view class="preset-row size-presets"><button wx:for="{{targetPresets}}" wx:key="*this" class="preset {{targetKB == item ? 'selected' : ''}}" disabled="{{originalSize > 0 && item * 1024 >= originalSize}}" data-field="targetKB" data-value="{{item}}" bindtap="onCompression">{{item >= 1024 ? item / 1024 + ' MB' : item + ' KB'}}</button></view>
+      </view>
+      <button class="button button-primary compress-action" loading="{{busy}}" disabled="{{!source || busy}}" bindtap="onCompress">压缩图片</button>
+    </block>
+    <view wx:else class="watermark-controls">
+      <input class="watermark-input" maxlength="40" value="{{watermarkText}}" data-field="watermarkText" bindinput="onWatermark" placeholder="输入水印文字" />
+      <radio-group class="position-row" data-field="watermarkPosition" bindchange="onWatermark"><label wx:for="{{watermarkPositions}}" wx:key="index" class="position-option {{watermarkPosition === index ? 'selected' : ''}}"><radio value="{{index}}" checked="{{watermarkPosition === index}}" />{{item}}</label></radio-group>
+      <view class="compact-row"><text>颜色</text><radio-group class="color-options" data-field="watermarkColor" bindchange="onWatermark"><label><radio value="white" checked="{{watermarkColor === 'white'}}" color="#b94f2b" />白色</label><label><radio value="black" checked="{{watermarkColor === 'black'}}" color="#b94f2b" />黑色</label></radio-group></view>
+      <view class="compact-row"><text>大小</text><slider min="2" max="8" step="1" value="{{watermarkScale}}" activeColor="#b94f2b" block-size="16" data-field="watermarkScale" bindchanging="onWatermark" bindchange="onWatermark" /><text class="value">{{watermarkScale}}</text></view>
+      <view class="compact-row"><text>浓度</text><slider min="10" max="100" step="5" value="{{watermarkOpacity}}" activeColor="#b94f2b" block-size="16" data-field="watermarkOpacity" bindchanging="onWatermark" bindchange="onWatermark" /><text class="value">{{watermarkOpacity}}%</text></view>
+    </view>
+  </view>
+  <view class="tool-error" wx:if="{{error}}">{{error}}</view>
+  <button wx:if="{{needPermission}}" class="button button-secondary" open-type="openSetting">打开权限设置</button>
+  <button wx:if="{{source}}" class="button button-primary save-action" disabled="{{!result || busy}}" bindtap="onSave">保存图片</button>
   <canvas type="2d" id="compress-canvas" class="processing-canvas"></canvas>
 </view>
