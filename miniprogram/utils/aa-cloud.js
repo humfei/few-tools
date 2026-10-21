@@ -10,10 +10,10 @@ async function request(api, action, payload = {}) {
       initializedClients.add(api.cloud);
     }
     response = await api.cloud.callFunction({ name: functionName, data: { ...payload, action }, config: { env } });
-  } catch (error) { throw new Error('连接失败，请检查网络后重试；已填写的内容还在'); }
+  } catch (error) { throw new Error(action === 'checkImage' ? '图片检查未完成：连接失败，请检查网络后重试' : '连接失败，请检查网络后重试；已填写的内容还在'); }
   const result = response.result;
   if (!result || !result.ok) {
-    const error = new Error(result && result.message || '暂时无法打开账本，请稍后重试');
+    const error = new Error(result && result.message || (action === 'checkImage' ? '图片检查暂不可用，请稍后重试' : '暂时无法打开账本，请稍后重试'));
     error.code = result && result.code;
     throw error;
   }

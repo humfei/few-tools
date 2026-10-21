@@ -3,9 +3,10 @@
   <view class="preview-stage">
     <image wx:if="{{source}}" class="image-preview" src="{{result || source}}" mode="aspectFit" bindtap="onPreview" />
     <view wx:else class="image-empty" bindtap="onChooseSource"><view class="image-mark">＋</view><view>选择图片</view></view>
-    <view class="processing-status" wx:if="{{busy}}"><view class="spinner"></view>处理中</view>
+    <view class="processing-status" wx:if="{{busy}}"><view class="processing-panel"><view class="spinner"></view><text>{{statusText || '正在处理图片'}}</text></view></view>
     <button wx:if="{{source}}" class="change-image" disabled="{{busy}}" bindtap="onChooseSource">换张图片</button>
   </view>
+  <view class="processing-error" wx:if="{{error}}"><view class="error-title">{{source ? '暂时无法完成' : '图片未能使用'}}</view><view>{{error}}</view></view>
   <view class="source-info" wx:if="{{source}}"><text>原图 {{sourceSize}}</text><text wx:if="{{result}}">处理后 {{resultSize}}</text></view>
   <view class="surface controls">
     <block wx:if="{{mode === 'compress'}}">
@@ -19,7 +20,7 @@
       <view class="control-heading"><text>目标大小</text><view class="custom-value"><input type="digit" value="{{targetKB}}" placeholder="自定义" data-field="targetKB" bindinput="onCompression" /><text>KB</text></view></view>
       <view class="preset-row size-presets"><button wx:for="{{targetPresets}}" wx:key="*this" class="preset {{targetKB == item ? 'selected' : ''}}" disabled="{{originalSize > 0 && item * 1024 >= originalSize}}" data-field="targetKB" data-value="{{item}}" bindtap="onCompression">{{item >= 1024 ? item / 1024 + ' MB' : item + ' KB'}}</button></view>
       </view>
-      <button class="button button-primary compress-action" loading="{{busy}}" disabled="{{!source || busy}}" bindtap="onCompress">压缩图片</button>
+      <button class="button button-primary save-action" disabled="{{!result || busy}}" bindtap="onSave">保存压缩后的图片</button>
     </block>
     <view wx:else class="watermark-controls">
       <input class="watermark-input" maxlength="40" value="{{watermarkText}}" data-field="watermarkText" bindinput="onWatermark" placeholder="输入水印文字" />
@@ -27,10 +28,9 @@
       <view class="compact-row"><text>颜色</text><radio-group class="color-options" data-field="watermarkColor" bindchange="onWatermark"><label><radio value="white" checked="{{watermarkColor === 'white'}}" color="#b94f2b" />白色</label><label><radio value="black" checked="{{watermarkColor === 'black'}}" color="#b94f2b" />黑色</label></radio-group></view>
       <view class="compact-row"><text>大小</text><slider min="2" max="8" step="1" value="{{watermarkScale}}" activeColor="#b94f2b" block-size="16" data-field="watermarkScale" bindchanging="onWatermark" bindchange="onWatermark" /><text class="value">{{watermarkScale}}</text></view>
       <view class="compact-row"><text>浓度</text><slider min="10" max="100" step="5" value="{{watermarkOpacity}}" activeColor="#b94f2b" block-size="16" data-field="watermarkOpacity" bindchanging="onWatermark" bindchange="onWatermark" /><text class="value">{{watermarkOpacity}}%</text></view>
+      <button class="button button-primary save-action" disabled="{{!result || busy}}" bindtap="onSave">保存图片</button>
     </view>
   </view>
-  <view class="tool-error" wx:if="{{error}}">{{error}}</view>
   <button wx:if="{{needPermission}}" class="button button-secondary" open-type="openSetting">打开权限设置</button>
-  <button wx:if="{{source}}" class="button button-primary save-action" disabled="{{!result || busy}}" bindtap="onSave">保存图片</button>
   <canvas type="2d" id="compress-canvas" class="processing-canvas"></canvas>
 </view>

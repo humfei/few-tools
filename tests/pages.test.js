@@ -400,13 +400,13 @@ test('压缩模式互斥保留各自参数，切换及清空不沿用旧结果',
 test('水印处理中修改参数使旧结果失效，离开页面取消自动预览', async () => {
   let release;
   const page = loadPage('pages/tools/image-compressor/index.js', {
-    canvasToTempFilePath(options) { options.success({ tempFilePath: 'old.png' }); },
+    canvasToTempFilePath(options) { release = () => options.success({ tempFilePath: 'old.png' }); },
     getFileSystemManager: () => ({ getFileInfo: (options) => options.success({ size: 100 }) }),
   });
   page.onLoad();
   page.setData({ mode: 'watermark', source: 'image', watermarkPosition: 0, watermarkText: '旧文字' });
   page.canvasNode = async () => ({ createImage: () => ({ width: 100, height: 100, set src(value) { this.onload(); } }), getContext: () => ({ save() {}, restore() {}, measureText: () => ({ width: 10 }), drawImage() {}, strokeText() {}, fillText() {} }) });
-  page.reviewImage = () => new Promise((resolve) => { release = resolve; });
+  page.reviewImage = async () => { assert.fail('处理结果无需重复审核'); };
   const processing = page.onCompress();
   while (!release) await new Promise((resolve) => setImmediate(resolve));
   page.onWatermark({ currentTarget: { dataset: { field: 'watermarkText' } }, detail: { value: '新文字' } });
@@ -823,5 +823,33 @@ test('比例滑块连续变化自动合并处理，切换大小模式不覆盖�
   page.onCompression({ currentTarget: { dataset: { field: 'targetKB', value: 200 } } });
   assert.equal(page.data.ratio, 60);
   assert.equal(page.data.targetKB, 200);
+  page.onUnload();
+});
+
+
+test('每次选图仅检查一次，压缩、水印和保存均不重复检查', async () => {
+  let reviews = 0;
+  const page = loadPage('pages/tools/image-compressor/index.js', {
+    chooseMedia(options) { options.success({ tempFiles: [{ tempFilePath: 'original.jpg', size: 102400 }] }); },
+    getImageInfo(options) { options.success({ type: 'jpeg', width: 100, height: 100 }); },
+    canvasToTempFilePath(options) { options.success({ tempFilePath: 'output.jpg' }); },
+    getFileSystemManager: () => ({ getFileInfo: (options) => options.success({ size: 100 }) }),
+    saveImageToPhotosAlbum(options) { options.success({}); },
+    showToast() {},
+  });
+  page.onLoad();
+  page.ensureProfilePrivacy = async () => true;
+  page.reviewImage = async () => { reviews += 1; };
+  page.canvasNode = async () => ({ createImage: () => ({ width: 100, height: 100, set src(value) { this.onload(); } }), getContext: () => ({ save() {}, restore() {}, measureText: () => ({ width: 10 }), fillRect() {}, drawImage() {}, strokeText() {}, fillText() {} }) });
+  await page.onChoose();
+  assert.equal(reviews, 1);
+  await page.onCompress();
+  page.onMode({ currentTarget: { dataset: { mode: 'watermark' } } });
+  page.setData({ watermarkPosition: 0, watermarkText: '测试' });
+  await page.onCompress();
+  await page.onSave();
+  assert.equal(reviews, 1);
+  await page.onChoose();
+  assert.equal(reviews, 2);
   page.onUnload();
 });
