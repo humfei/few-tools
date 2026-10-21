@@ -9,12 +9,10 @@ module.exports = (wx) => ({
     this.refreshGroups();
   },
   initializeNewMembers() {
-    if (this.data.familyDraft.length) return;
-    this.setData({ familyDraft: [{ name: this.data.profile.nickname || '我', family: nextGroupName([]), free: false, representative: true }], creatorIndex: 0 });
     this.ensureNewGroups();
   },
   onInlineMemberAdd(event) {
-    if (this.data.ready || this.data.busy) return;
+    if (this.data.readOnly || this.data.busy) return;
     if (this.data.familyDraft.length >= 20) { wx.showToast({ title: '最多添加 20 人', icon: 'none' }); return; }
     const family = event.currentTarget.dataset.family || this.data.familyGroups[0]?.name || nextGroupName([]);
     const index = this.data.familyDraft.length;
@@ -23,8 +21,13 @@ module.exports = (wx) => ({
   },
   onInlineMemberName(event) {
     const index = Number(event.currentTarget.dataset.index);
-    const draft = this.data.familyDraft.map((item, i) => i === index ? { ...item, name: event.detail.value } : item);
-    this.setData({ familyDraft: draft, familyGroups: buildGroups(draft, this.data.familyGroups.map(group => group.name)), error: '' });
+    if (!this.data.familyDraft[index] || this.data.readOnly || this.data.busy) return;
+    // 输入过程中只更新草稿，不重新渲染包含原生 input 的列表，避免键盘失焦。
+    this.data.familyDraft[index].name = event.detail.value;
+    this.data.familyGroups.forEach(group => {
+      const member = group.members.find(item => item.index === index);
+      if (member) member.name = event.detail.value;
+    });
   },
   onInlineMemberNext(event) {
     const index = Number(event.currentTarget.dataset.index);
@@ -34,6 +37,9 @@ module.exports = (wx) => ({
   },
   onInlineMemberBlur() { this.setData({ inlineFocus: -1 }); },
   cleanNewMembers() {
+    if (this.data.ready && this.data.familyDraft.slice(0, this.ledger.members.length).some(item => !item.name.trim())) {
+      this.setData({ error: '请填写已有成员的姓名' }); return false;
+    }
     const kept = this.data.familyDraft.map((item, index) => ({ ...item, name: item.name.trim(), original: index })).filter(item => item.name);
     if (!kept.length) { this.setData({ error: '请先填写成员姓名' }); return false; }
     const names = kept.map(item => item.name);
@@ -45,7 +51,7 @@ module.exports = (wx) => ({
     return true;
   },
   onNewMemberOpen(event) {
-    if (this.data.ready || this.data.busy) return;
+    if (this.data.readOnly || this.data.busy) return;
     if (this.data.familyDraft.length >= 20) { wx.showToast({ title: '最多添加 20 人', icon: 'none' }); return; }
     const first = !this.data.familyDraft.length;
     this.setData({ newMemberPanel: true, newMemberIndex: -1, newMemberFamily: event.currentTarget.dataset.family || '', newMemberName: first ? this.data.profile.nickname || '' : '', newMemberMe: first, newMemberError: '' });
@@ -71,14 +77,12 @@ module.exports = (wx) => ({
   },
   onNewMemberEdit(event) {
     const index = Number(event.currentTarget.dataset.index);
-    const member = this.data.familyDraft[index];
-    if (!member) return;
-    const actions = this.data.draftMode === 'family' ? ['设为我', '移到其他组', '移除成员'] : ['设为我', '移除成员'];
-    wx.showActionSheet({ itemList: actions, success: ({ tapIndex }) => {
-      if (actions[tapIndex] === '设为我') this.setData({ creatorIndex: index });
-      if (actions[tapIndex] === '移到其他组') { this.setData({ memberMenu: index }); this.onMemberTeamOpen(); }
-      if (actions[tapIndex] === '移除成员') wx.showModal({ title: '移除成员', content: `移除「${member.name}」？`, success: result => { if (result.confirm) this.onRemoveDraftMember({ currentTarget: { dataset: { index } } }); } });
-    } });
+    this.setData({ memberMenu: this.data.memberMenu === index ? -1 : index });
+  },
+  onInlineMemberRemove() {
+    const index = this.data.memberMenu;
+    this.setData({ memberMenu: -1 });
+    this.onRemoveDraftMember({ currentTarget: { dataset: { index } } });
   },
   onNewGroupRename(event) {
     this.setData({ newGroupPanel: true, newGroupOriginal: event.currentTarget.dataset.family, newGroupName: event.currentTarget.dataset.family, newGroupError: '', suggestionRound: 0 });

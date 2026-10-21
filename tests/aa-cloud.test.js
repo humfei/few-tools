@@ -881,7 +881,7 @@ test('统计卡片按实际结算主体展示收付，普通组员不展示个�
   p.setData({ memberIndex: 0 });
   p.render();
   assert.equal(p.data.overviewSummary.responsible, false);
-  assert.equal(p.data.overviewSummary.balance, '');
+  assert.equal(p.data.overviewSummary.balance, '30.00');
   assert.equal(p.data.overviewSummary.representative, '乙');
   p.ledger = { ...p.ledger, freeMembers: [0] };
   p.render();
@@ -947,7 +947,7 @@ test('删除有成员的组先选接收组，成员身份及受邀设置保留�
   assert.equal(p.data.familyGroups[0].name, '水队');
 });
 
-test('创建前补选自己，空组不进入账本且创建成功提供邀请入口', async () => {
+test('创建前补选自己，空组不进入账本且创建成功不显示额外邀请横条', async () => {
   const p = page({}, async () => {});
   p.setData({ titleInput: '出游', draftMode: 'family', familyDraft: [{ name: '甲', family: '山队', representative: true }, { name: '乙', family: '山队' }] });
   p.refreshGroups();
@@ -960,20 +960,25 @@ test('创建前补选自己，空组不进入账本且创建成功提供邀请�
   p.onCreatorSelect({ detail: { value: '1' } });
   await p.onCreatorConfirm();
   assert.deepEqual(saved.familyNames, ['山队', '山队']);
-  assert.equal(p.data.createdInvite, true);
+  assert.equal(p.data.createdInvite, false);
 });
 
 
-test('新建默认加入自己，组内输入与负责人点选，空白行不进入账本', () => {
+test('新建不预填自己，组内输入不重绘，负责人点选且忽略空白行', () => {
   const p = page({ showToast() {} }, async () => {});
   p.setData({ profile: { nickname: '小林' } });
   p.initializeNewMembers();
   p.initializeNewMembers();
   p.onDraftMode({ detail: { value: 'family' } });
-  assert.equal(p.data.familyDraft.length, 1);
-  assert.equal(p.data.familyDraft[0].name, '小林');
-  assert.equal(p.data.creatorIndex, 0);
-  const family = p.data.familyDraft[0].family;
+  assert.equal(p.data.familyDraft.length, 0);
+  assert.equal(p.data.creatorIndex, -1);
+  const family = p.data.familyGroups[0].name;
+  p.onInlineMemberAdd({ currentTarget: { dataset: { family } } });
+  const originalSetData = p.setData;
+  p.setData = () => assert.fail('输入姓名不应重绘列表');
+  p.onInlineMemberName({ currentTarget: { dataset: { index: 0 } }, detail: { value: '小林' } });
+  p.setData = originalSetData;
+  p.onCreatorSelect({ detail: { value: '0' } });
   p.onInlineMemberAdd({ currentTarget: { dataset: { family } } });
   p.onInlineMemberName({ currentTarget: { dataset: { index: 1 } }, detail: { value: ' 小陈 ' } });
   p.onRepresentative({ detail: { value: '1' } });
@@ -986,4 +991,25 @@ test('新建默认加入自己，组内输入与负责人点选，空白行不�
   p.onInlineMemberName({ currentTarget: { dataset: { index: 1 } }, detail: { value: '小林' } });
   assert.equal(p.cleanNewMembers(), false);
   assert.match(p.data.error, /重复/);
+});
+
+
+test('成员管理新增成员后保存保持旧成员索引及支出，编辑使用行内菜单', async () => {
+  const p = page({ showToast() {} }, async () => {});
+  p.ledger = { ...createLedger('旅行', ['甲', '乙']), settlementMode: 'family', familyNames: ['山队', '山队'], familyRepresentatives: [0], expenses: [{ id: 'a', note: '餐费', cents: 100, payer: 0, participants: [0, 1] }] };
+  p.setData({ ready: true, memberIndex: 0 });
+  p.onConfigure();
+  p.onAddFamily();
+  const family = p.data.familyGroups[1].name;
+  p.onInlineMemberAdd({ currentTarget: { dataset: { family } } });
+  p.onInlineMemberName({ currentTarget: { dataset: { index: 2 } }, detail: { value: '丙' } });
+  p.onNewMemberEdit({ currentTarget: { dataset: { index: 2 } } });
+  assert.equal(p.data.memberMenu, 2);
+  let saved;
+  p.commit = async value => { saved = value; return true; };
+  await p.onSaveConfiguration();
+  assert.deepEqual(saved.members, ['甲', '乙', '丙']);
+  assert.deepEqual(saved.expenses, p.ledger.expenses);
+  assert.equal(saved.familyNames[2], family);
+  assert.ok(saved.familyRepresentatives.includes(2));
 });

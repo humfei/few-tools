@@ -1,4 +1,4 @@
-<template name="new-member-row"><view class="new-member-row"><image wx:if="{{creatorIndex === index && profile.avatar}}" class="member-avatar" src="{{profile.avatar}}" mode="aspectFill" /><text wx:else class="member-avatar member-avatar-fallback">{{member.name[0] || '人'}}</text><input class="new-member-input" maxlength="12" value="{{member.name}}" data-index="{{index}}" bindinput="onInlineMemberName" bindconfirm="onInlineMemberNext" bindblur="onInlineMemberBlur" confirm-type="next" hold-keyboard focus="{{inlineFocus === index}}" placeholder="填写姓名" /><text wx:if="{{creatorIndex === index}}" class="new-me-tag">我</text><label wx:if="{{draftMode === 'family'}}" class="new-leader-option"><radio value="{{index}}" checked="{{member.representative}}" color="#b94f2b" /><text>负责人</text></label><button class="member-icon" data-index="{{index}}" bindtap="onNewMemberEdit" aria-label="编辑{{member.name}}"><image class="member-action-image" src="/assets/icons/member-edit.svg" mode="aspectFit" /></button></view></template>
+<template name="new-member-row"><view class="new-member-row"><image wx:if="{{ready && memberAvatars[index]}}" class="member-avatar" src="{{memberAvatars[index]}}" mode="aspectFill" /><image wx:elif="{{!ready && creatorIndex === index && profile.avatar}}" class="member-avatar" src="{{profile.avatar}}" mode="aspectFill" /><text wx:else class="member-avatar member-avatar-fallback">{{member.name[0] || '人'}}</text><input class="new-member-input" maxlength="12" value="{{member.name}}" data-index="{{index}}" bindinput="onInlineMemberName" bindconfirm="onInlineMemberNext" confirm-type="next" hold-keyboard focus="{{inlineFocus === index}}" placeholder="填写姓名" /><text wx:if="{{creatorIndex === index}}" class="new-me-tag">我</text><label wx:if="{{draftMode === 'family'}}" class="new-leader-option"><radio value="{{index}}" checked="{{member.representative}}" color="#b94f2b" /><text>负责人</text></label><button wx:if="{{ready}}" class="member-icon" data-index="{{index}}" bindtap="onMemberBindingOpen" aria-label="成员绑定"><image class="member-action-image" src="/assets/icons/member-link.svg" /><view wx:if="{{memberBindings[index].pending}}" class="request-dot"></view></button><view class="member-menu-anchor"><button class="member-icon" data-index="{{index}}" bindtap="onNewMemberEdit" aria-label="编辑成员"><image class="member-action-image" src="/assets/icons/member-edit.svg" /></button><view class="member-dropdown" wx:if="{{memberMenu === index && !teamPanel}}"><button wx:if="{{draftMode === 'family'}}" bindtap="onMemberTeamOpen">修改队伍</button><button bindtap="onInlineMemberRemove">移除成员</button></view></view></view></template>
 <template name="member-row-actions">
   <view class="member-row-actions" wx:if="{{ready}}">
     <button class="member-icon" data-index="{{index}}" bindtap="onMemberBindingOpen" aria-label="成员绑定"><image class="member-action-image" src="/assets/icons/member-link.svg" mode="aspectFit" /><view class="request-dot" wx:if="{{binding.pending}}"></view></button>
@@ -6,40 +6,12 @@
   </view>
 </template>
 <template name="family-settings">
-  <view class="field-label">AA 方式</view>
-  <radio-group class="people-options" bindchange="onDraftMode"><label class="person"><radio value="personal" checked="{{draftMode === 'personal'}}" color="#b94f2b" />个人 AA</label><label class="person"><radio value="family" checked="{{draftMode === 'family'}}" color="#b94f2b" />分组 AA</label></radio-group>
-  <block wx:if="{{draftMode === 'family'}}">
-    <picker range="{{groupStyles}}" value="{{groupStyle}}" bindchange="onGroupStyle"><view class="group-style">新组名称风格：{{groupStyles[groupStyle]}} ▾</view></picker>
-    <view class="family-toolbar"><text>分组与成员</text></view>
-    <view wx:if="{{!ready}}" class="helper-text">选中圆圈的人负责本组的收付款</view>
-    <view class="family-board">
-      <view class="family-drop" wx:for="{{familyGroups}}" wx:for-item="group" wx:key="name" style="border-left-color: {{group.color}};">
-        <view class="family-group-heading"><view><text class="family-dot" style="background: {{group.color}};"></text>{{group.name}}<button class="text-button group-rename" data-family="{{group.name}}" bindtap="onRenameGroup">改名</button></view><button class="text-button" wx:if="{{!group.members.length && familyGroups.length > 1}}" data-family="{{group.name}}" bindtap="onRemoveFamily">移除</button></view>
-        <radio-group bindchange="onRepresentative">
-          <view class="member-entry" wx:for="{{group.members}}" wx:for-item="member" wx:key="index"><view class="draft-member {{ready ? 'member-inline' : ''}}">
-            <radio wx:if="{{!ready}}" value="{{member.index}}" checked="{{member.representative}}" color="#b94f2b" aria-label="设为分组结算负责人" />
-            <input wx:if="{{!ready}}" class="field member-input" maxlength="12" value="{{member.name}}" data-index="{{member.index}}" bindinput="onDraftName" bindblur="onDraftNameDone" hold-keyboard placeholder="成员姓名" />
-            <view wx:else class="member-person"><image wx:if="{{memberAvatars[member.index]}}" class="member-avatar" src="{{memberAvatars[member.index]}}" mode="aspectFill" /><text wx:else class="member-avatar member-avatar-fallback">{{member.name[0]}}</text><text class="member-display-name">{{member.name}}</text></view>
-            <text wx:if="{{!ready || member.representative}}" class="representative-tag">{{member.representative ? '负责人' : ''}}</text>
-            <button wx:if="{{!ready}}" class="text-button" data-index="{{member.index}}" bindtap="onRemoveDraftMember" aria-label="移除成员">×</button>
-          <template is="member-row-actions" data="{{ready, draftMode, memberMenu, teamPanel, binding: memberBindings[member.index], index: member.index}}" /></view></view>
-        </radio-group>
-        <button wx:if="{{!ready}}" class="text-button" data-family="{{group.name}}" bindtap="onAddDraftMember">＋ 成员</button>
-      </view>
-    </view>
-    <button class="add-group-button" bindtap="onAddFamily">＋ 添加分组</button>
-  </block>
-  <block wx:elif="{{!ready}}">
-    <view class="family-toolbar"><text>成员</text><button class="text-button" bindtap="onAddDraftMember">＋ 成员</button></view>
-    <view class="draft-member" wx:for="{{familyDraft}}" wx:key="index"><input class="field member-input" maxlength="12" value="{{item.name}}" data-index="{{index}}" bindinput="onDraftName" hold-keyboard placeholder="成员姓名" /><button class="text-button" data-index="{{index}}" bindtap="onRemoveDraftMember" aria-label="移除成员">×</button></view>
-  </block>
-  <block wx:else>
-    <view class="field-label">成员</view>
-    <view class="member-entry" wx:for="{{familyDraft}}" wx:key="index">
-      <view class="member-inline"><view class="member-person"><image wx:if="{{memberAvatars[index]}}" class="member-avatar" src="{{memberAvatars[index]}}" mode="aspectFill" /><text wx:else class="member-avatar member-avatar-fallback">{{item.name[0]}}</text><text class="member-display-name">{{item.name}}</text></view>
-      <template is="member-row-actions" data="{{ready, draftMode, memberMenu, teamPanel, binding: memberBindings[index], index}}" /></view>
-    </view>
-  </block>
+      <view class="field-label">分摊方式</view><radio-group class="people-options" bindchange="onDraftMode"><label class="person"><radio value="personal" checked="{{draftMode === 'personal'}}" color="#b94f2b" />个人 AA</label><label class="person"><radio value="family" checked="{{draftMode === 'family'}}" color="#b94f2b" />分组 AA</label></radio-group>
+      <block wx:if="{{draftMode === 'family'}}"><view class="helper-text">按成员分摊，由各组负责人统一收付款</view>
+        <view class="new-group" wx:for="{{familyGroups}}" wx:for-item="group" wx:key="name"><view class="new-group-heading"><text class="family-dot" style="background: {{group.color}};"></text><text class="new-group-name">{{group.name}}</text><button class="text-button" data-family="{{group.name}}" bindtap="onNewGroupRename">改名</button><button class="text-button" data-family="{{group.name}}" bindtap="onNewGroupRemove" aria-label="移除{{group.name}}">移除</button></view><radio-group bindchange="onRepresentative"><block wx:for="{{group.members}}" wx:for-item="member" wx:key="index"><template is="new-member-row" data="{{member, index: member.index, creatorIndex, profile, draftMode, inlineFocus, ready, memberAvatars, memberBindings, memberMenu, teamPanel}}" /></block></radio-group><button class="new-add-member" data-family="{{group.name}}" bindtap="onInlineMemberAdd">＋ 添加成员</button></view>
+        <button class="add-group-button" bindtap="onAddFamily">＋ 添加分组</button>
+      </block>
+      <block wx:else><view class="field-label">成员</view><block wx:for="{{familyDraft}}" wx:key="index"><template is="new-member-row" data="{{member: item, index, creatorIndex, profile, draftMode, inlineFocus, ready, memberAvatars, memberBindings, memberMenu, teamPanel}}" /></block><button class="new-add-member" bindtap="onInlineMemberAdd">＋ 添加成员</button></block>
   <block wx:if="{{familyDraft.length}}">
     <view class="invited-heading"><text>受邀成员</text><button class="invited-edit" bindtap="onInvitedOpen" aria-label="编辑受邀成员"><image src="/assets/icons/member-edit.svg" mode="aspectFit" /><text>编辑</text></button></view>
     <view class="invited-selected"><block wx:for="{{familyDraft}}" wx:key="index"><view wx:if="{{item.free}}" class="invited-chip"><image wx:if="{{memberAvatars[index]}}" class="member-avatar" src="{{memberAvatars[index]}}" mode="aspectFill" /><text wx:else class="member-avatar member-avatar-fallback">{{item.name[0] || '客'}}</text><text>{{item.name || '成员' + (index + 1)}}</text></view></block></view>
@@ -70,28 +42,18 @@
       <view class="eyebrow">AA / 共同开销</view><view class="setup-title">新建账本</view>
 
       <view class="field-label">账本名称</view><input class="field" maxlength="24" value="{{titleInput}}" data-field="titleInput" bindinput="onField" placeholder="例如：周末露营" />
-      <view class="field-label">分摊方式</view><radio-group class="people-options" bindchange="onDraftMode"><label class="person"><radio value="personal" checked="{{draftMode === 'personal'}}" color="#b94f2b" />个人 AA</label><label class="person"><radio value="family" checked="{{draftMode === 'family'}}" color="#b94f2b" />分组 AA</label></radio-group>
-      <block wx:if="{{draftMode === 'family'}}"><view class="helper-text">按成员分摊，由各组负责人统一收付款</view>
-        <view class="new-group" wx:for="{{familyGroups}}" wx:for-item="group" wx:key="name"><view class="new-group-heading"><text class="family-dot" style="background: {{group.color}};"></text><text class="new-group-name">{{group.name}}</text><button class="text-button" data-family="{{group.name}}" bindtap="onNewGroupRename">改名</button><button class="text-button" data-family="{{group.name}}" bindtap="onNewGroupRemove" aria-label="移除{{group.name}}">移除</button></view><radio-group bindchange="onRepresentative"><block wx:for="{{group.members}}" wx:for-item="member" wx:key="index"><template is="new-member-row" data="{{member, index: member.index, creatorIndex, profile, draftMode, inlineFocus}}" /></block></radio-group><button class="new-add-member" data-family="{{group.name}}" bindtap="onInlineMemberAdd">＋ 添加成员</button></view>
-        <button class="add-group-button" bindtap="onAddFamily">＋ 添加分组</button>
-      </block>
-      <block wx:else><view class="field-label">成员</view><block wx:for="{{familyDraft}}" wx:key="index"><template is="new-member-row" data="{{member: item, index, creatorIndex, profile, draftMode, inlineFocus}}" /></block><button class="new-add-member" bindtap="onInlineMemberAdd">＋ 添加成员</button></block>
-  <block wx:if="{{familyDraft.length}}">
-    <view class="invited-heading"><text>受邀成员</text><button class="invited-edit" bindtap="onInvitedOpen" aria-label="编辑受邀成员"><image src="/assets/icons/member-edit.svg" mode="aspectFit" /><text>编辑</text></button></view>
-    <view class="invited-selected"><block wx:for="{{familyDraft}}" wx:key="index"><view wx:if="{{item.free}}" class="invited-chip"><image wx:if="{{memberAvatars[index]}}" class="member-avatar" src="{{memberAvatars[index]}}" mode="aspectFill" /><text wx:else class="member-avatar member-avatar-fallback">{{item.name[0] || '客'}}</text><text>{{item.name || '成员' + (index + 1)}}</text></view></block></view>
-  </block>
+      <template is="family-settings" data="{{draftMode, familyDraft, familyGroups, creatorIndex, profile, inlineFocus, ready, memberAvatars, memberBindings, memberMenu, teamPanel}}" />
     </view>
     <block wx:elif="{{ready}}">
-      <view class="created-invite" wx:if="{{createdInvite && !configuring}}"><text>账本已创建</text><button class="text-button" bindtap="onMembersOpen">邀请成员 ›</button></view>
       <view class="ledger-overview" wx:if="{{!configuring && !editing}}">
-        <view class="overview-top"><view class="overview-name">{{title}}</view><view class="overview-icons" wx:if="{{!readOnly}}"><button class="overview-icon" bindtap="onMembersOpen" aria-label="成员管理"><view class="members-glyph"><view></view></view></button></view></view>
+        <view class="overview-top"><view class="overview-name">{{title}}</view><view class="overview-icons" wx:if="{{!readOnly}}"><button class="overview-icon" bindtap="onMembersOpen" aria-label="成员管理"><image class="member-action-image" src="/assets/icons/member-settings.svg" /></button></view></view>
         <view class="overview-meta">{{members.length}} 人<text>·</text>{{settlementMode === 'family' ? '分组 AA' : '个人 AA'}}<text>·</text>{{expenses.length}} 笔</view>
         <view class="overview-bottom"><view class="overview-total"><view class="overview-caption">总支出</view><view class="overview-amount"><text>¥</text>{{total}}</view></view><button class="transfer-entry" bindtap="onTransfersOpen">转账方案 <text>↗</text></button></view>
         <block wx:if="{{overviewSummary}}">
           <view class="overview-stats">
             <view class="overview-stat"><text>我的花费</text><view><text class="stat-currency">¥</text>{{overviewSummary.cost}}</view></view>
             <view class="overview-stat"><text>我的垫付</text><view><text class="stat-currency">¥</text>{{overviewSummary.paid}}</view></view>
-            <view class="overview-stat overview-balance overview-balance--{{overviewSummary.balanceTone}}"><text>{{overviewSummary.balanceLabel}}</text><view wx:if="{{overviewSummary.responsible}}"><text class="stat-currency">¥</text>{{overviewSummary.balance}}</view><view wx:else class="overview-representative">{{overviewSummary.representative}}</view></view>
+            <view class="overview-stat overview-balance overview-balance--{{overviewSummary.balanceTone}}"><text>{{overviewSummary.balanceLabel}}</text><view><text class="stat-currency">¥</text>{{overviewSummary.balance}}</view></view>
           </view>
           <view class="overview-group" wx:if="{{overviewSummary.groupCost !== null}}"><text>本组共分摊</text><text>¥{{overviewSummary.groupCost}}</text></view>
         </block>
@@ -144,7 +106,7 @@
   <view class="detail-mask" wx:if="{{claimPanel}}" bindtap="onClaimClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove"><view class="detail-heading">选择自己</view><scroll-view class="detail-scroll" scroll-y><radio-group bindchange="onClaimSelect"><label class="claim-option" wx:for="{{claimChoices}}" wx:key="index"><radio value="{{item.index}}" checked="{{claimIndex === item.index}}" color="#b94f2b" /><image wx:if="{{memberAvatars[item.index]}}" class="member-avatar" src="{{memberAvatars[item.index]}}" mode="aspectFill" /><text wx:else class="member-avatar member-avatar-fallback">{{item.name[0]}}</text>{{item.name}}</label></radio-group></scroll-view><view class="actions"><button class="button button-secondary" bindtap="onClaimClose">取消</button><button class="button button-primary" disabled="{{claimIndex < 0 || busy}}" bindtap="onClaimSubmit">请记账人确认</button></view></view></view>
 
   <view class="add-bar" wx:if="{{!listMode && ready && !readOnly && !editing && !configuring && tab === 'expenses' && !loading && !blocked}}"><button class="button button-primary" disabled="{{busy}}" bindtap="onAdd">＋ 记一笔</button></view>
-  <ledger-members wx:if="{{configuring}}" bindings="{{bindings}}" busy="{{busy}}" invitation-ready="{{shareReady}}" invitation-active="{{!!shareToken}}" error="{{error}}" bind:action="onMembersAction"><view slot="settings"><template is="family-settings" data="{{draftMode, familyDraft, familyGroups, selectedCount, ready, groupStyles, groupStyle, memberAvatars, memberBindings, memberMenu, teamPanel}}" /><view class="actions"><button class="button button-secondary" bindtap="onCancelConfiguration">取消</button><button class="button button-primary" bindtap="onSaveConfiguration">保存设置</button></view></view></ledger-members>
+  <ledger-members wx:if="{{configuring}}" bindings="{{bindings}}" busy="{{busy}}" invitation-ready="{{shareReady}}" invitation-active="{{!!shareToken}}" error="{{error}}" bind:action="onMembersAction"><view slot="settings"><template is="family-settings" data="{{draftMode, familyDraft, familyGroups, creatorIndex, profile, inlineFocus, ready, memberAvatars, memberBindings, memberMenu, teamPanel}}" /><view class="actions"><button class="button button-secondary" bindtap="onCancelConfiguration">取消</button><button class="button button-primary" bindtap="onSaveConfiguration">保存设置</button></view></view></ledger-members>
 
   <view class="invitation-profile" wx:if="{{invitationProfile && !loading}}">
     <view class="setup-title">先认识一下你</view><view class="helper-text">设置头像与昵称，以游客身份加入账本</view>

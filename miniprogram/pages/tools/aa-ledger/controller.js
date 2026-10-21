@@ -339,7 +339,7 @@ module.exports = (wx, settlementPage = false) => ({
       if (this.data.draftMode === 'family') ledger = configureSettlement(ledger, 'family', this.data.familyDraft.map((item) => item.family));
       if (ledger.settlementMode === 'family') ledger = configureRepresentatives(ledger, this.data.familyDraft.map((item, index) => item.representative ? index : -1).filter((index) => index >= 0));
       ledger = configureFreeMembers(ledger, this.data.familyDraft.map((item, index) => item.free ? index : -1).filter((index) => index >= 0));
-      if (await this.commit(ledger)) this.setData({ createdInvite: true });
+      await this.commit(ledger);
     } catch (error) { this.setData({ error: error.message }); }
   },
   render() {
@@ -354,9 +354,9 @@ module.exports = (wx, settlementPage = false) => ({
     const overviewSummary = showPersonal ? {
       cost: money(me.share), paid: money(me.paid), groupCost: group ? money(group.share) : null,
       representative: group ? group.representative : '', responsible,
-      balance: responsible ? money(Math.abs(account.balance)) : '',
-      balanceLabel: !responsible ? '结算负责人' : account.balance === 0 ? '无需转账' : `${group ? '本组' : ''}${account.balance > 0 ? '应收' : '应付'}`,
-      balanceTone: !responsible || account.balance === 0 ? 'neutral' : account.balance > 0 ? 'receive' : 'pay',
+      balance: money(Math.abs(account.balance)),
+      balanceLabel: account.balance === 0 ? '无需转账' : `${group ? '本组' : ''}${account.balance > 0 ? '应收' : '应付'}`,
+      balanceTone: account.balance === 0 ? 'neutral' : account.balance > 0 ? 'receive' : 'pay',
     } : null;
     const privateIndices = this.data.readOnly && this.data.hideInvited ? ledger.freeMembers || [] : [];
     const publicNames = ledger.members.filter((_, index) => !privateIndices.includes(index));
@@ -500,7 +500,7 @@ module.exports = (wx, settlementPage = false) => ({
   },
   onConfigure(force = false) {
     if (this.data.readOnly || (this.data.busy && force !== true)) return;
-    this.setData({ configuring: true, familyGroups: [], selectedCount: 0, draftMode: this.ledger.settlementMode || 'personal', familyDraft: this.ledger.members.map((name, index) => ({ name, family: this.ledger.familyNames ? this.ledger.familyNames[index] : '', representative: (this.ledger.familyRepresentatives || (this.ledger.familyNames || []).map((family, i, all) => all.indexOf(family) === i ? i : -1)).includes(index), free: (this.ledger.freeMembers || []).includes(index) })), error: '' });
+    this.setData({ configuring: true, memberMenu: -1, inlineFocus: -1, familyGroups: [], selectedCount: 0, draftMode: this.ledger.settlementMode || 'personal', familyDraft: this.ledger.members.map((name, index) => ({ name, family: this.ledger.familyNames ? this.ledger.familyNames[index] : '', representative: (this.ledger.familyRepresentatives || (this.ledger.familyNames || []).map((family, i, all) => all.indexOf(family) === i ? i : -1)).includes(index), free: (this.ledger.freeMembers || []).includes(index) })), error: '' });
     this.refreshGroups();
     this.memberDraftOriginal = this.memberDraftKey();
     this.refreshMemberBindings();
@@ -547,8 +547,9 @@ module.exports = (wx, settlementPage = false) => ({
   onCreatorSelect(event) { if (!this.data.ready) this.setData({ creatorIndex: Number(event.detail.value) }); },
   onProfileSettings() { this.refreshAfterProfile = true; wx.navigateTo({ url: '/pages/settings/index' }); },
   onRemoveDraftMember(event) {
-    if (this.data.ready) return;
+    if (this.data.readOnly || this.data.busy) return;
     const index = Number(event.currentTarget.dataset.index);
+    if (this.data.ready && index < this.ledger.members.length) { wx.showToast({ title: '已有成员需保留，以免影响历史账目和绑定', icon: 'none' }); return; }
     const selected = this.data.creatorIndex;
     this.setData({ familyDraft: this.data.familyDraft.filter((item, i) => i !== index), creatorIndex: selected === index ? -1 : selected > index ? selected - 1 : selected });
     if (this.data.draftMode === 'family') this.refreshGroups();
@@ -612,8 +613,10 @@ module.exports = (wx, settlementPage = false) => ({
   },
   async onSaveConfiguration() {
     try {
-      const names = this.data.draftMode === 'family' ? this.data.familyDraft.map((item) => item.family) : this.ledger.familyNames;
-      let configured = configureSettlement(this.ledger, this.data.draftMode, names);
+      if (!this.cleanNewMembers()) return;
+      const base = { ...this.ledger, members: this.data.familyDraft.map(item => item.name) };
+      const names = this.data.familyDraft.map((item) => item.family);
+      let configured = configureSettlement(base, this.data.draftMode, names);
       if (this.data.draftMode === 'family') configured = configureRepresentatives(configured, this.data.familyDraft.map((item, index) => item.representative ? index : -1).filter((index) => index >= 0));
       const next = configureFreeMembers(configured, this.data.familyDraft.map((item, index) => item.free ? index : -1).filter((index) => index >= 0));
       if (await this.commit(next)) this.setData({ configuring: false });

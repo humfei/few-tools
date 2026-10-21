@@ -16,7 +16,7 @@ function groupOrder(a, b) {
 }
 
 function buildGroups(draft, extra = []) {
-  const names = [...new Set([...extra, ...draft.map((item) => item.family)].filter(Boolean))].sort(groupOrder);
+  const names = [...new Set([...extra, ...draft.map((item) => item.family)].filter(Boolean))];
   const slots = new Map();
   const used = new Set();
   const assign = (name, preferred) => {
@@ -24,9 +24,9 @@ function buildGroups(draft, extra = []) {
     for (let offset = 0; offset < COLORS.length && used.has(slot); offset += 1) slot = (slot + 1) % COLORS.length;
     used.add(slot); slots.set(name, slot);
   };
-  names.filter((name) => GROUP_NAMES.includes(name)).forEach((name) => assign(name, GROUP_NAMES.indexOf(name)));
-  names.filter((name) => /^家庭\d+$/.test(name)).forEach((name) => assign(name, (Number(name.slice(2)) - 1 + COLORS.length) % COLORS.length));
-  names.filter((name) => !slots.has(name)).forEach((name) => assign(name, Array.from(name).reduce((sum, char) => sum + char.codePointAt(0), 0) % COLORS.length));
+  names.slice().sort(groupOrder).filter((name) => GROUP_NAMES.includes(name)).forEach((name) => assign(name, GROUP_NAMES.indexOf(name)));
+  names.slice().sort(groupOrder).filter((name) => /^家庭\d+$/.test(name)).forEach((name) => assign(name, (Number(name.slice(2)) - 1 + COLORS.length) % COLORS.length));
+  names.slice().sort(groupOrder).filter((name) => !slots.has(name)).forEach((name) => assign(name, Array.from(name).reduce((sum, char) => sum + char.codePointAt(0), 0) % COLORS.length));
   return names.map((name) => ({ name, color: COLORS[slots.get(name)], members: draft.map((item, memberIndex) => ({ ...item, index: memberIndex })).filter((item) => item.family === name) }));
 }
 

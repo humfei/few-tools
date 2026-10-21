@@ -8,7 +8,7 @@ test('自动家庭不重名，成员重排和空家庭移除不改变自动家�
   assert.equal(nextGroupName(groups.map((group) => group.name)), '小鹿队');
   assert.equal(new Set(groups.map((group) => group.color)).size, 3);
   assert.equal(buildGroups([draft[0]])[0].color, groups[1].color);
-  assert.deepEqual(buildGroups(draft.slice().reverse()).map((group) => group.color), groups.slice(0, 2).map((group) => group.color));
+  assert.deepEqual(buildGroups(draft.slice().reverse()).map(group => [group.name, group.color]).sort(), groups.filter(group => group.members.length).map(group => [group.name, group.color]).sort());
   const moved = assignGroup(draft, 0, '家庭1', groups);
   assert.equal(moved[0].free, true);
   assert.equal(moved[0].family, '家庭1');
@@ -40,4 +40,10 @@ test('组名只提供动物和食物，重复时选下一名称', () => {
     assert.notEqual(nextGroupName([first], style), first);
     assert.ok(nextGroupName(GROUP_STYLES[style].names, style).length <= 12);
   }
+});
+
+
+test('新增和修改分组保留传入的排列顺序', () => {
+  const groups = buildGroups([{ name: '甲', family: '小鹿队' }], ['小鹿队', '熊猫队', '白兔队']);
+  assert.deepEqual(groups.map(group => group.name), ['小鹿队', '熊猫队', '白兔队']);
 });
