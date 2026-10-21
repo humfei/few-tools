@@ -1,8 +1,4 @@
 @import "../../styles/tool-form.wxss";
-.about { padding: 24rpx 0 32rpx; }
-.about-stamp { float: right; width: 70rpx; height: 70rpx; border: 2rpx solid var(--color-primary); color: var(--color-primary); line-height: 70rpx; text-align: center; border-radius: 14rpx; transform: rotate(6deg); }
-.about-name { font-size: 42rpx; font-weight: 600; }
-.about-description { margin-top: 20rpx; font-size: 26rpx; color: #6d675d; line-height: 1.8; }
 .group-title { font-size: 26rpx; font-weight: 600; margin-top: 24rpx; }
 button.text-action { margin: 0; width: auto; padding: 12rpx 0; text-align: left; color: #6d675d; background: transparent; font-size: 24rpx; font-weight: normal; }
 .menu-group { background: var(--color-surface); border: 1rpx solid var(--color-border); border-radius: 16rpx; overflow: hidden; }

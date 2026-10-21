@@ -1,7 +1,7 @@
 const APP_INFO = {
   name: '几样工具',
   englishName: 'few-tools',
-  version: '1.0.11',
+  version: '1.0.12',
   filingNumber: '示例备案号',
   filingUrl: 'https://beian.miit.gov.cn/',
 };

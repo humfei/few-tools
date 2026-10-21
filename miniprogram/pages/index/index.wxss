@@ -8,8 +8,8 @@ button.search-bar__clear { width: 72rpx; margin: 0 -16rpx 0 0; padding: 0; backg
 .section-header { display: flex; align-items: center; justify-content: space-between; margin: 44rpx 0 22rpx; }
 .section-header .section-heading { font-size: 28rpx; font-weight: 600; }
 .section-header__count { color: #827e74; font-size: 22rpx; }
-.tool-list { display: flex; flex-wrap: wrap; gap: 20rpx; }
-.tool-slot { width: calc(50% - 10rpx); min-width: 0; }
+.tool-list { display: flex; flex-wrap: wrap; gap: 16rpx; }
+.tool-slot { width: calc(50% - 8rpx); min-width: 0; }
 .empty-state { padding: 64rpx 24rpx; text-align: center; }
 button.empty-state__button { margin-top: 24rpx; }
 .home-note { display: flex; align-items: center; gap: 18rpx; margin: 48rpx 4rpx 0; font-size: 22rpx; color: #969084; }

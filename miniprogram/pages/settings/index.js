@@ -21,7 +21,7 @@ Page({
   },
   onShow() {
     this.refreshStorage();
-    if (!this.profileLoaded) { this.profileLoaded = true; return this.loadProfile(); }
+    if (!this.data.profileEditing && !this.data.profileSaving) return this.loadProfile();
   },
   onToolOrder() { wx.navigateTo({ url: '/pages/tool-order/index', fail: () => wx.showToast({ title: '打开失败，请重试', icon: 'none' }) }); },
   refreshStorage() {
