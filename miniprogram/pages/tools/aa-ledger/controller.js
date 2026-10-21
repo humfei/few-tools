@@ -1,5 +1,6 @@
 const { STORAGE_KEY, amountToCents, money, createLedger, restoreLedger, summarize, validateExpense, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers, expenseShares, configureRepresentatives } = require('../../../utils/aa-ledger');
 const { request } = require('../../../utils/aa-cloud');
+const { relativeTime } = require('../../../utils/relative-time');
 const { saveReceipt, createInvitationCover } = require('../../../utils/aa-receipt');
 const { publicReceipt } = require('../../../utils/aa-public-receipt');
 const newBookMethods = require('./new-book');
@@ -16,7 +17,7 @@ module.exports = (wx, settlementPage = false) => ({
     invitedPanel: false, invitedChoices: [],
     memberMenu: -1, teamPanel: false, teamChoice: '', bindingMember: -1, visitors: [], removingVisitor: null, preventVisitorRejoin: false,
     settlementPage, managementPage: false, invitationPanel: false, pendingClaims: 0, listMode: false, memberView: false, books: [], identity: {}, hideInvited: true, claimPanel: false, claimChoices: [], claimIndex: -1, bindingsPanel: false, bindings: [],
-    identityPanel: false, ready: false, blocked: false, invitationUnavailable: false, invitationMessage: '', error: '', titleInput: '', namesInput: '',
+    identityPanel: false, identityName: '', identityGroup: '', identityError: '', identitySaving: false, ready: false, blocked: false, invitationUnavailable: false, invitationMessage: '', error: '', titleInput: '', namesInput: '',
     title: '', members: [], expenses: [], rows: [], transfers: [], total: '0.00',
     tab: settlementPage ? 'settlement' : 'expenses', editing: false, editId: '', note: '', amount: '', payer: -1, participants: [], choices: [], paymentDate: '', paymentTime: '',
     settlementMode: 'personal', draftMode: 'personal', familyDraft: [], configuring: false, freeNames: [], freeNamesText: '',
@@ -177,9 +178,29 @@ module.exports = (wx, settlementPage = false) => ({
   onIdentityOpen() {
     if (this.data.busy || this.data.loading || !this.data.readOnly || this.data.identity.status === 'owner') return;
     if (!['confirmed', 'pending'].includes(this.data.identity.status)) return this.onClaimOpen();
-    this.setData({ identityPanel: true });
+    this.setData({ identityPanel: true, identityName: this.data.identity.name || (this.ledger && this.ledger.members[this.data.memberIndex]) || '', identityGroup: this.data.identity.groupName || '', identityError: '' });
   },
-  onIdentityClose() { this.setData({ identityPanel: false }); },
+  onIdentityClose() { if (!this.data.identitySaving) this.setData({ identityPanel: false, identityError: '' }); },
+  onIdentityField(event) {
+    if (this.data.identitySaving) return;
+    const field = event.currentTarget.dataset.field;
+    if (['identityName', 'identityGroup'].includes(field)) this.setData({ [field]: event.detail.value, identityError: '' });
+  },
+  async onIdentitySave() {
+    if (this.data.identitySaving || this.data.busy || !this.data.readOnly || this.data.identity.status !== 'confirmed') return;
+    const name = this.data.identityName.trim();
+    const groupName = this.data.identityGroup.trim();
+    if (!name || name.length > 12) { this.setData({ identityError: '名称请填写 1–12 字' }); return; }
+    if (this.data.identity.canRenameGroup && (!groupName || groupName.length > 12)) { this.setData({ identityError: '组名请填写 1–12 字' }); return; }
+    this.setData({ identitySaving: true, identityError: '' });
+    try {
+      await this.cloudRequest('updateMemberInfo', { ...(this.options.member ? { memberBook: this.options.member } : { token: this.options.share }), name, ...(this.data.identity.canRenameGroup ? { groupName } : {}) });
+      this.setData({ identityPanel: false });
+      await this.onRetry();
+      if (!this.data.blocked) wx.showToast({ title: '已保存', icon: 'success' });
+    } catch (error) { this.setData({ identityError: error.message || '保存失败，请重试' }); }
+    finally { this.setData({ identitySaving: false }); }
+  },
   onCopyClaimCode() {
     if (this.data.identity.status !== 'pending' || !this.data.identity.code) return;
     wx.setClipboardData({ data: String(this.data.identity.code) });
@@ -189,7 +210,7 @@ module.exports = (wx, settlementPage = false) => ({
     this.setData({ identityPanel: false });
     await this.onRetry();
     if (this.data.blocked) return;
-    if (['confirmed', 'pending'].includes(this.data.identity.status)) this.setData({ identityPanel: true });
+    if (['confirmed', 'pending'].includes(this.data.identity.status)) this.onIdentityOpen();
     if (this.data.identity.status === 'confirmed') wx.showToast({ title: '已确认是你', icon: 'success' });
     else if (this.data.identity.status !== 'pending') wx.showToast({ title: '请重新选择自己', icon: 'none' });
   },
@@ -394,9 +415,10 @@ module.exports = (wx, settlementPage = false) => ({
       freeNamesText: (this.data.readOnly && this.data.hideInvited ? [] : ledger.freeMembers || []).map((index) => ledger.members[index]).join('、'),
       expenses: sortExpenses(ledger.expenses, 'timeline').map((expense) => {
         const fields = expense.paidAt === undefined ? null : paymentFields(expense.paidAt);
+        const relativePayment = relativeTime(expense.paidAt);
         const free = ledger.freeMembers || [];
         const myShare = me ? expenseShares(ledger, expense).find((item) => item.index === myIndex) : null;
-        return { ...expense, payerAvatar: this.data.memberAvatars[expense.payer] || '', myShare: me ? money(myShare ? myShare.cents : 0) : null, payingCount: expense.participants.filter((index) => !free.includes(index)).length, paymentLabel: fields ? `${fields.paymentDate} ${fields.paymentTime}` : '未记录付款时间', amount: money(expense.cents), payerName: ledger.members[expense.payer], people: expense.participants.map((index) => ledger.members[index] + (free.includes(index) ? '（受邀）' : '')).join('、') };
+        return { ...expense, relativePayment, payerAvatar: this.data.memberAvatars[expense.payer] || '', myShare: me ? money(myShare ? myShare.cents : 0) : null, payingCount: expense.participants.filter((index) => !free.includes(index)).length, paymentLabel: fields ? `${fields.paymentDate} ${fields.paymentTime}` : '未记录付款时间', amount: money(expense.cents), payerName: ledger.members[expense.payer], people: expense.participants.map((index) => ledger.members[index] + (free.includes(index) ? '（受邀）' : '')).join('、') };
       }),
       rows, visibleRows: rows.filter((row) => row.visible), detail: null,
       transfers: result.transfers.map((transfer) => ({ from: result.accounts[transfer.from].representative || result.accounts[transfer.from].name, to: result.accounts[transfer.to].representative || result.accounts[transfer.to].name, fromColor: colorOf(result.accounts[transfer.from].name), toColor: colorOf(result.accounts[transfer.to].name), amount: money(transfer.cents) })),

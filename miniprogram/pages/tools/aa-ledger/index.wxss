@@ -393,3 +393,6 @@ button.join-album, button.join-album[disabled] { color: #95836c; font-size: 24rp
 .join-nickname-row { border-top: 1rpx solid #e4dace; padding-top: 28rpx; }
 .join-nickname, .join-nickname[disabled] { height: 80rpx; margin-top: 12rpx; padding: 0 18rpx; border-radius: 10rpx; background: #eee7db; color: #383b33; font-size: 30rpx; }
 button.join-submit, button.join-submit[disabled] { display: block; width: 100%; margin: 0; background: #b94f2b; color: #fff9f2; }
+
+button.identity-save { margin-top: 28rpx; width: 100%; }
+.shared-meta { flex-wrap: wrap; gap: 12rpx; }

@@ -84,8 +84,8 @@ function createHandler(db, cloud) {
           memberIndex: state && Number.isInteger(state.creatorIndex) ? state.creatorIndex : null,
           avatars: state && state.ledger ? await memberAvatars(db, { ...state, _id: ownerId }, [], cloud) : {} } };
       }
-      if (['enterInvitation', 'viewMember', 'viewShare', 'claimOptions', 'requestClaim', 'renameSelf', 'renameGroup'].includes(event.action)) {
-        const memberAccess = event.action === 'viewMember' || (['renameSelf', 'renameGroup'].includes(event.action) && event.memberBook !== undefined);
+      if (['enterInvitation', 'viewMember', 'viewShare', 'claimOptions', 'requestClaim', 'renameSelf', 'renameGroup', 'updateMemberInfo'].includes(event.action)) {
+        const memberAccess = event.action === 'viewMember' || (['renameSelf', 'renameGroup', 'updateMemberInfo'].includes(event.action) && event.memberBook !== undefined);
         if (memberAccess && !/^(owner_[a-f0-9]{64}|book_[a-f0-9]{64}_[a-zA-Z0-9-]{8,80})$/.test(event.memberBook || '')) fail('NOT_FOUND', '账本不存在');
         if (!memberAccess && !/^[a-f0-9]{48}$/.test(event.token || '')) fail('SHARE', '结算单链接无效或已撤销');
         const snapshot = memberAccess ? { ownerId: event.memberBook } : await read(db.collection(COLLECTION).doc(`share_${hash(event.token)}`));
@@ -119,7 +119,7 @@ function createHandler(db, cloud) {
           snapshot.ledger = state.ledger;
           snapshot.createdAt = state.updatedAt;
         }
-        if (event.action === 'renameSelf' || event.action === 'renameGroup') {
+        if (['renameSelf', 'renameGroup', 'updateMemberInfo'].includes(event.action)) {
           const name = typeof event.name === 'string' ? event.name.trim() : '';
           if (!name || name.length > 12) fail('INVALID', '名字请填写 1–12 字');
           const result = await db.runTransaction(async (tx) => {
@@ -131,7 +131,22 @@ function createHandler(db, cloud) {
             const members = latest.ledger.members.slice();
             if (!Number.isInteger(claim.index) || claim.index < 0 || claim.index >= members.length) fail('CLAIM', '成员信息已变更，请联系记账人');
             let ledger;
-            if (event.action === 'renameGroup') {
+            if (event.action === 'updateMemberInfo') {
+              if (members.some((item, index) => index !== claim.index && item === name)) fail('INVALID', '这个名字已有人使用');
+              let familyNames = latest.ledger.familyNames;
+              if (event.groupName !== undefined) {
+                const groupName = typeof event.groupName === 'string' ? event.groupName.trim() : '';
+                if (!groupName || groupName.length > 12) fail('INVALID', '组名请填写 1–12 字');
+                if (latest.ledger.settlementMode !== 'family') fail('CLAIM', '当前账本没有分组');
+                const representatives = latest.ledger.familyRepresentatives || familyNames.map((group, index) => familyNames.indexOf(group) === index ? index : -1);
+                if (!representatives.includes(claim.index)) fail('CLAIM', '只有本组负责人可以修改组名');
+                const previous = familyNames[claim.index];
+                if (familyNames.some(group => group !== previous && group === groupName)) fail('INVALID', '这个组名已被使用');
+                familyNames = familyNames.map(group => group === previous ? groupName : group);
+              }
+              members[claim.index] = name;
+              ledger = cleanLedger({ ...latest.ledger, members, ...(familyNames ? { familyNames } : {}) });
+            } else if (event.action === 'renameGroup') {
               if (latest.ledger.settlementMode !== 'family') fail('CLAIM', '当前账本没有分组');
               const groups = latest.ledger.familyNames;
               const representatives = latest.ledger.familyRepresentatives || groups.map((group, index) => groups.indexOf(group) === index ? index : -1);
@@ -169,7 +184,7 @@ function createHandler(db, cloud) {
             averageCents: Math.round(summarize(snapshot.ledger).total / snapshot.ledger.members.length),
             memberIndex: confirmed && !invited ? identity.index : null,
             avatars: hideInvited ? {} : await memberAvatars(db, { ...state, _id: snapshot.ownerId }, [], cloud),
-            identity: { status: owns ? 'owner' : identity ? identity.status : 'unclaimed', code: !owns && identity && identity.status === 'pending' ? identity.code : '', canRenameGroup, groupName: canRenameGroup ? groups[identity.index] : '' } } };
+            identity: { name: confirmed ? state.ledger.members[identity.index] : '', status: owns ? 'owner' : identity ? identity.status : 'unclaimed', code: !owns && identity && identity.status === 'pending' ? identity.code : '', canRenameGroup, groupName: canRenameGroup ? groups[identity.index] : '' } } };
         }
         if (event.action === 'claimOptions') {
           const taken = new Set(Object.values(state.claims || {}).filter((claim) => claim.status === 'confirmed').map((claim) => claim.index));

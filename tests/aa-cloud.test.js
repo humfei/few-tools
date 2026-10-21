@@ -573,7 +573,8 @@ test('已绑定账本进入成员列表，读取实时内容并保护受邀身�
   assert.equal(view.ledger.title, '最新旅行');
   assert.equal(view.hideInvited, true);
   assert.equal(view.memberIndex, null);
-  assert.ok(!JSON.stringify(view).includes('爷爷'));
+  assert.ok(!JSON.stringify(view.ledger).includes('爷爷'));
+  assert.equal(view.identity.name, '爷爷');
   assert.equal((await run({ action: 'renameSelf', memberBook, name: '老李' }, '长辈')).ok, true);
   assert.equal((await run({ action: 'load', ledgerId })).data.ledger.members[2], '老李');
   await run({ action: 'reviewClaim', ledgerId, claimId: claim.id, decision: 'revoke' });
@@ -1218,4 +1219,42 @@ test('加入过程中保留资料卡，成功才切换到账本且阻止重复�
   await loading;
   assert.equal(p.data.invitationProfile, false);
   assert.equal(p.data.ready, true);
+});
+
+
+test('账本内名称与组名原子保存，组名冲突不先改名称', async () => {
+  const handle = createHandler(database());
+  const run = (event, user = '创建人') => handle(event, context(user));
+  const ledgerId = 'identity-edit';
+  const source = { ...ledger(), settlementMode: 'family', familyNames: ['甲队', '乙队'], familyRepresentatives: [0, 1] };
+  await run({ action: 'save', ledgerId, ledger: source, revision: 0, requestId: 'identity-edit-save' });
+  const token = (await run({ action: 'share', ledgerId, revision: 1 })).data.shareToken;
+  await run({ action: 'requestClaim', token, index: 1 }, '成员');
+  const claimId = (await run({ action: 'bindings', ledgerId })).data.claims[0].id;
+  await run({ action: 'reviewClaim', ledgerId, claimId, decision: 'confirm' });
+  const conflict = await run({ action: 'updateMemberInfo', token, name: '新名字', groupName: '甲队' }, '成员');
+  assert.equal(conflict.code, 'INVALID');
+  assert.equal((await run({ action: 'load', ledgerId })).data.ledger.members[1], source.members[1]);
+  assert.equal((await run({ action: 'updateMemberInfo', token, name: '新名字', groupName: '新队' }, '成员')).ok, true);
+  const saved = (await run({ action: 'load', ledgerId })).data.ledger;
+  assert.equal(saved.members[1], '新名字');
+  assert.equal(saved.familyNames[1], '新队');
+  assert.equal((await run({ action: 'updateMemberInfo', token, name: '冒领' }, '游客')).code, 'CLAIM');
+});
+
+test('信息弹窗直接编辑，失败保留输入，普通成员不提交组名', async () => {
+  let payload;
+  const p = page({}, async (action, data) => { payload = data; throw new Error('保存失败'); });
+  p.options = { member: 'book-id' };
+  p.setData({ readOnly: true, identity: { status: 'confirmed', name: '小林', canRenameGroup: false } });
+  p.onIdentityOpen();
+  assert.equal(p.data.identityName, '小林');
+  p.onIdentityField({ currentTarget: { dataset: { field: 'identityName' } }, detail: { value: '小明' } });
+  await p.onIdentitySave();
+  assert.equal(payload.name, '小明');
+  assert.equal(payload.groupName, undefined);
+  assert.equal(p.data.identityPanel, true);
+  assert.equal(p.data.identityName, '小明');
+  assert.equal(p.data.identitySaving, false);
+  assert.equal(p.data.identityError, '保存失败');
 });
