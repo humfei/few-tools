@@ -211,8 +211,8 @@ button.transfer-entry { flex-shrink: 0; width: auto; margin: 0; padding: 14rpx 1
 .members-glyph > view { position: absolute; bottom: 0; left: 0; width: 23rpx; height: 15rpx; border: 2.5rpx solid #71604a; border-radius: 14rpx 14rpx 4rpx 4rpx; }
 .members-glyph > view::after { content: ''; position: absolute; bottom: -2.5rpx; left: 24rpx; width: 15rpx; height: 13rpx; border: 2.5rpx solid #71604a; border-left: 0; border-radius: 0 12rpx 4rpx 0; }
 .transfer-entry text { margin-left: 10rpx; }
-.overview-stats { display: flex; flex-wrap: wrap; gap: 24rpx; margin-top: 28rpx; padding-top: 24rpx; border-top: 1rpx solid #d9d0c0; }
-.overview-stats > view { flex: 1; min-width: 140rpx; }
+.overview-stats { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 28rpx; padding-top: 24rpx; border-top: 1rpx solid #d9d0c0; }
+.overview-stats > view { flex: 1; min-width: 0; }
 .overview-stats > view > text { font-size: 23rpx; color: #82776a; }
 .overview-stats > view > view { margin-top: 8rpx; font-size: 29rpx; color: #373b34; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .expense-subline { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8rpx 20rpx; }
@@ -297,3 +297,12 @@ button.invited-edit { display: flex; align-items: center; gap: 8rpx; width: auto
 .invited-selected { display: flex; flex-wrap: wrap; gap: 12rpx; }
 .invited-chip { display: flex; align-items: center; max-width: 100%; padding: 10rpx 18rpx 10rpx 12rpx; border-radius: 10rpx; background: #eee8dc; font-size: 26rpx; }
 .team-option checkbox { margin-left: auto; }
+
+.overview-stats .stat-currency { font-size: 21rpx; margin-right: 4rpx; }
+.overview-stats > .overview-balance { padding-left: 16rpx; border-left: 1rpx solid #d9d0c0; }
+.overview-stats > .overview-balance--receive > view { color: #52724c; }
+.overview-stats > .overview-balance--pay > view { color: #b94f2b; }
+.overview-stats > .overview-balance > view { font-weight: 600; }
+.overview-stats > .overview-balance > .overview-representative { font-size: 27rpx; font-weight: 500; }
+.overview-group { display: flex; justify-content: space-between; align-items: center; gap: 16rpx; margin-top: 22rpx; padding: 16rpx 18rpx; background: rgba(255,253,247,.5); border-radius: 10rpx; font-size: 24rpx; color: #71604a; }
+.overview-group > text:last-child { font-size: 27rpx; font-variant-numeric: tabular-nums; }

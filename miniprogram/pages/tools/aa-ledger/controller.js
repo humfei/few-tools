@@ -16,7 +16,7 @@ module.exports = (wx, settlementPage = false) => ({
     title: '', members: [], expenses: [], rows: [], transfers: [], total: '0.00',
     tab: settlementPage ? 'settlement' : 'expenses', editing: false, editId: '', note: '', amount: '', payer: -1, participants: [], choices: [], paymentDate: '', paymentTime: '',
     settlementMode: 'personal', draftMode: 'personal', familyDraft: [], configuring: false, freeNames: [], freeNamesText: '',
-    visibleRows: [], detail: null, sharePanel: false, transferPanel: false, memberIndex: null, creatorIndex: -1, memberAvatars: {}, averageCents: null, personalStats: null, averageCost: '0.00',
+    visibleRows: [], detail: null, sharePanel: false, transferPanel: false, memberIndex: null, creatorIndex: -1, memberAvatars: {}, averageCents: null, personalStats: null, overviewSummary: null, averageCost: '0.00',
     familyGroups: [], memberBindings: [], selectedCount: 0, groupStyle: 0, groupStyles: GROUP_STYLES.map((item) => item.name),
     loading: false, busy: false, readOnly: false, conflict: false, shareToken: '', shareReady: false, cloudReady: false,
   },
@@ -342,6 +342,16 @@ module.exports = (wx, settlementPage = false) => ({
     const myIndex = !this.data.readOnly || (['confirmed', 'owner'].includes(this.data.identity.status) && !this.data.hideInvited) ? this.data.memberIndex : null;
     const me = Number.isInteger(myIndex) ? result.members[myIndex] : null;
     const group = me && ledger.settlementMode === 'family' ? result.accounts.find((item) => item.name === ledger.familyNames[myIndex]) : null;
+    const showPersonal = me && !(ledger.freeMembers || []).includes(myIndex);
+    const responsible = group ? group.representative === ledger.members[myIndex] : true;
+    const account = group || me;
+    const overviewSummary = showPersonal ? {
+      cost: money(me.share), paid: money(me.paid), groupCost: group ? money(group.share) : null,
+      representative: group ? group.representative : '', responsible,
+      balance: responsible ? money(Math.abs(account.balance)) : '',
+      balanceLabel: !responsible ? '结算负责人' : account.balance === 0 ? '无需转账' : `${group ? '本组' : ''}${account.balance > 0 ? '应收' : '应付'}`,
+      balanceTone: !responsible || account.balance === 0 ? 'neutral' : account.balance > 0 ? 'receive' : 'pay',
+    } : null;
     const privateIndices = this.data.readOnly && this.data.hideInvited ? ledger.freeMembers || [] : [];
     const publicNames = ledger.members.filter((_, index) => !privateIndices.includes(index));
     const colors = buildGroups(ledger.members.map((name, index) => ({ name, family: ledger.familyNames ? ledger.familyNames[index] : '' })));
@@ -350,6 +360,7 @@ module.exports = (wx, settlementPage = false) => ({
     this.setData({
       ready: true, title: ledger.title, members: this.data.readOnly ? publicNames : ledger.members, total: money(result.total), settlementMode: ledger.settlementMode || 'personal',
       averageCost: money(this.data.readOnly && this.data.averageCents !== null ? this.data.averageCents : Math.round(result.total / ledger.members.length)),
+      overviewSummary,
       personalStats: me ? { cost: money(me.share), paid: money(me.paid), groupCost: group ? money(group.share) : null } : null,
       freeNames: (this.data.readOnly && this.data.hideInvited ? [] : ledger.freeMembers || []).map((index) => ledger.members[index]),
       freeNamesText: (this.data.readOnly && this.data.hideInvited ? [] : ledger.freeMembers || []).map((index) => ledger.members[index]).join('、'),

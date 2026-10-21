@@ -76,7 +76,14 @@
         <view class="overview-top"><view class="overview-name">{{title}}</view><view class="overview-icons" wx:if="{{!readOnly}}"><button class="overview-icon" bindtap="onMembersOpen" aria-label="成员管理"><view class="members-glyph"><view></view></view></button></view></view>
         <view class="overview-meta">{{members.length}} 人<text>·</text>{{settlementMode === 'family' ? '分组 AA' : '个人 AA'}}<text>·</text>{{expenses.length}} 笔</view>
         <view class="overview-bottom"><view class="overview-total"><view class="overview-caption">总支出</view><view class="overview-amount"><text>¥</text>{{total}}</view></view><button class="transfer-entry" bindtap="onTransfersOpen">转账方案 <text>↗</text></button></view>
-        <view class="overview-stats"><view><text>人均花费</text><view>¥{{averageCost}}</view></view><block wx:if="{{personalStats}}"><view><text>我的花费</text><view>¥{{personalStats.cost}}</view></view><view wx:if="{{personalStats.groupCost !== null}}"><text>本组花费</text><view>¥{{personalStats.groupCost}}</view></view><view wx:else><text>我的垫付</text><view>¥{{personalStats.paid}}</view></view></block></view>
+        <block wx:if="{{overviewSummary}}">
+          <view class="overview-stats">
+            <view class="overview-stat"><text>我的花费</text><view><text class="stat-currency">¥</text>{{overviewSummary.cost}}</view></view>
+            <view class="overview-stat"><text>我的垫付</text><view><text class="stat-currency">¥</text>{{overviewSummary.paid}}</view></view>
+            <view class="overview-stat overview-balance overview-balance--{{overviewSummary.balanceTone}}"><text>{{overviewSummary.balanceLabel}}</text><view wx:if="{{overviewSummary.responsible}}"><text class="stat-currency">¥</text>{{overviewSummary.balance}}</view><view wx:else class="overview-representative">{{overviewSummary.representative}}</view></view>
+          </view>
+          <view class="overview-group" wx:if="{{overviewSummary.groupCost !== null}}"><text>本组共分摊</text><text>¥{{overviewSummary.groupCost}}</text></view>
+        </block>
       </view>
       <view class="ledger-tabs" wx:if="{{!configuring && !editing}}"><button class="ledger-tab {{tab === 'expenses' ? 'ledger-tab-active' : ''}}" data-tab="expenses" bindtap="onTab">支出明细</button><button class="ledger-tab {{tab === 'settlement' ? 'ledger-tab-active' : ''}}" data-tab="settlement" bindtap="onTab">分摊结算</button></view>
 <block wx:if="{{editing}}">
