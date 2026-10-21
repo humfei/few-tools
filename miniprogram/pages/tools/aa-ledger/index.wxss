@@ -337,3 +337,6 @@ button.new-add-member { width: 100%; text-align: left; margin: 0; padding: 22rpx
 
 .join-album { width: auto; margin: -26rpx auto 40rpx; padding: 12rpx 24rpx; background: transparent; color: #82735f; font-size: 25rpx; }
 .join-album::after { border: none; }
+
+.join-permission { padding: 32rpx 0; font-size: 28rpx; color: #71604a; line-height: 1.8; }
+.join-permission .wide { margin-top: 24rpx; }

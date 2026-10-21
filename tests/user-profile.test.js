@@ -110,10 +110,10 @@ test('保存失败保留缓存，保存成功但回读失败使用保存结果�
 });
 
 
-test('头像相册入口复用头像草稿，取消选择不覆盖已填资料', () => {
+test('头像相册入口复用头像草稿，取消选择不覆盖已填资料', async () => {
   let options;
   const p = { ...profileMethods({ chooseMedia(value) { options = value; } }), data: { profile: {}, nicknameInput: '小林' }, setData(value) { Object.assign(this.data, value); } };
-  p.onProfileAlbum();
+  await p.onProfileAlbum();
   assert.deepEqual(options.sourceType, ['album']);
   options.success({ tempFiles: [{ tempFilePath: 'local-avatar' }] });
   assert.equal(p.data.avatarDraft, 'local-avatar');
@@ -149,4 +149,32 @@ test('头像回读期间选了新头像，迟到结果不能覆盖新草稿', as
   await loading;
   assert.equal(p.data.avatarDraft, 'new-local-avatar');
   assert.equal(p.data.profile.nickname, '小林');
+});
+
+
+test('首次使用先请求隐私授权，通过后才打开相册，已授权不重复弹窗', async () => {
+  const calls = [];
+  let authorized = false;
+  const api = {
+    getPrivacySetting(options) { calls.push('check'); options.success({ needAuthorization: !authorized }); },
+    requirePrivacyAuthorize(options) { calls.push('authorize'); authorized = true; options.success({}); },
+    chooseMedia() { calls.push('album'); },
+  };
+  const p = { ...profileMethods(api), data: {}, setData(value) { Object.assign(this.data, value); } };
+  await p.onProfileAlbum();
+  assert.deepEqual(calls, ['check', 'authorize', 'album']);
+  assert.equal(p.data.privacyReady, true);
+  await p.onProfileAlbum();
+  assert.deepEqual(calls, ['check', 'authorize', 'album', 'check', 'album']);
+});
+
+test('拒绝隐私授权不会打开相册，缺少后台声明保留可复制诊断', async () => {
+  const api = { getPrivacySetting(options) { options.success({ needAuthorization: true }); }, requirePrivacyAuthorize(options) { options.fail({ errMsg: 'requirePrivacyAuthorize:fail auth deny' }); }, chooseMedia() { assert.fail('拒绝后不应调用相册'); } };
+  const p = { ...profileMethods(api), data: {}, setData(value) { Object.assign(this.data, value); } };
+  await p.onProfileAlbum();
+  assert.equal(p.data.privacyReady, false);
+  assert.match(p.data.profileError, /许可/);
+  p.onProfileAvatarError({ detail: { errno: 112, errMsg: 'chooseMedia:fail privacy interface not declared' } });
+  assert.match(p.data.profileError, /记账人/);
+  assert.match(p.data.profileDiagnostic, /112.*not declared/);
 });

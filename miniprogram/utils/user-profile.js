@@ -19,6 +19,37 @@ function clearProfileCache(api) {
 
 function profileMethods(api) {
   return {
+    async ensureProfilePrivacy() {
+      if (this.profilePrivacyPending) return this.profilePrivacyPending;
+      this.profilePrivacyPending = (async () => {
+        this.setData({ privacyChecking: true, profileError: '', profileDiagnostic: '' });
+        try {
+          if (api.getPrivacySetting) {
+            const setting = await new Promise((resolve, reject) => api.getPrivacySetting({ success: resolve, fail: reject }));
+            if (setting.needAuthorization) {
+              if (!api.requirePrivacyAuthorize) throw new Error('privacy API unavailable');
+              await new Promise((resolve, reject) => api.requirePrivacyAuthorize({ success: resolve, fail: reject }));
+            }
+          }
+          this.setData({ privacyReady: true });
+          return true;
+        } catch (error) {
+          this.setData({ privacyReady: false });
+          this.onProfileAvatarError({ detail: error });
+          if (!this.data.profileError) this.setData({ profileError: '同意隐私指引后，可继续填写资料' });
+          return false;
+        } finally { this.setData({ privacyChecking: false }); }
+      })();
+      try { return await this.profilePrivacyPending; }
+      finally { this.profilePrivacyPending = null; }
+    },
+    onProfilePrivacyRetry() { return this.ensureProfilePrivacy(); },
+    onProfilePrivacyContract() {
+      if (api.openPrivacyContract) api.openPrivacyContract({ fail: error => this.onProfileAvatarError({ detail: error }) });
+    },
+    onProfileCopyDiagnostic() {
+      if (this.data.profileDiagnostic) api.setClipboardData({ data: this.data.profileDiagnostic });
+    },
     onProfileOpen() {
       if (this.data.profileLoading || this.data.profileSaving) return;
       this.setData({ profileEditing: true, nicknameInput: this.data.profile.nickname || '', avatarDraft: '', profileDirty: false, nicknameValid: true, profileError: '' });
@@ -68,8 +99,9 @@ function profileMethods(api) {
     onNicknameReview(event) {
       if (event.detail.pass === false) this.setData({ nicknameValid: false, profileError: '请换一个昵称' });
     },
-    onProfileAlbum() {
+    async onProfileAlbum() {
       if (this.data.profileSaving) return;
+      if (!await this.ensureProfilePrivacy()) return;
       api.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['album'], sizeType: ['compressed'],
         success: result => {
           const file = result.tempFiles && result.tempFiles[0];
@@ -79,8 +111,15 @@ function profileMethods(api) {
       });
     },
     onProfileAvatarError(event) {
-      if (/cancel/i.test(event.detail.errMsg || '')) return;
-      this.setData({ profileError: '头像未能打开，请在微信中重试，也可从相册选择' });
+      const error = event.detail || {};
+      const message = error.errMsg || error.message || 'unknown error';
+      if (/cancel/i.test(message)) return;
+      const undeclared = /not declared|not declare|privacy.*(config|interface)|未声明|未配置/i.test(message);
+      const denied = /auth deny|authorize.*fail|permission|deny|denied|privacy/i.test(message);
+      this.setData({
+        profileError: undeclared ? '暂时无法选择头像，请联系记账人处理' : denied ? '尚未获得使用许可，请同意隐私指引或检查微信权限' : '图片选择未成功，请重试；仍失败可复制问题信息反馈',
+        profileDiagnostic: `头像选择失败\n${error.errCode || error.errno || ''} ${message}`,
+      });
     },
     onProfileAvatar(event) {
       if (this.data.profileSaving || !event.detail.avatarUrl) return;

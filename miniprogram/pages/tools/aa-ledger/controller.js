@@ -10,7 +10,7 @@ module.exports = (wx, settlementPage = false) => ({
   ...profileMethods(wx),
   ...newBookMethods(wx),
   data: {
-    profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true, invitationProfile: false,
+    profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true, invitationProfile: false, privacyReady: false, privacyChecking: false, profileDiagnostic: '',
     inlineFocus: -1,
     newMemberPanel: false, newMemberIndex: -1, newMemberName: '', newMemberFamily: '', newMemberMe: false, newMemberError: '', newGroupPanel: false, newGroupName: '', newGroupOriginal: '', newGroupError: '', groupSuggestions: [], suggestionRound: 0, creatorPanel: false, createdInvite: false,
     invitedPanel: false, invitedChoices: [],
@@ -56,7 +56,8 @@ module.exports = (wx, settlementPage = false) => ({
           const profile = await this.cloudRequest('getProfile');
           this.setData({ profile, nicknameInput: profile.nickname || '' });
           if (!profile.nickname || !profile.avatar) {
-            this.setData({ invitationProfile: true, ready: false });
+            this.setData({ invitationProfile: true, ready: false, loading: false });
+            await this.ensureProfilePrivacy();
             return;
           }
           this.setData({ invitationProfile: false });
