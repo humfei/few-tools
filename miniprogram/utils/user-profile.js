@@ -43,18 +43,55 @@ function profileMethods(api) {
       } catch (error) { this.setData({ profileError: '资料暂时打不开，点击重试' }); }
       finally { this.setData({ profileLoading: false }); }
     },
+    async onProfileImageError() {
+      if (this.data.avatarDraft || this.data.profileSaving || this.avatarRefreshing || !this.data.profile.avatar) return;
+      clearProfileCache(api);
+      const previous = this.data.profile;
+      this.setData({ profile: { ...previous, avatar: '' } });
+      // 每次页面访问最多自动重试一次，避免不可用图片引发无限请求。
+      if (this.avatarRetryUsed) return;
+      this.avatarRetryUsed = true;
+      this.avatarRefreshing = true;
+      const recovery = {};
+      this.profileRecovery = recovery;
+      try {
+        const profile = await request(api, 'getProfile');
+        // 回读期间用户选择了新头像时，不能覆盖正在编辑的草稿。
+        if (this.profileRecovery === recovery && !this.data.avatarDraft && !this.data.profileSaving) {
+          cacheProfile(api, profile);
+          this.setData({ profile });
+        }
+      } catch (error) { /* 保留昵称和默认头像，下次打开重新读取资料。 */ }
+      finally { this.avatarRefreshing = false; }
+    },
     onProfileNickname(event) { this.setData({ nicknameInput: event.detail.value, profileDirty: true, nicknameValid: true }); },
     onNicknameReview(event) {
       if (event.detail.pass === false) this.setData({ nicknameValid: false, profileError: '请换一个昵称' });
     },
+    onProfileAlbum() {
+      if (this.data.profileSaving) return;
+      api.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['album'], sizeType: ['compressed'],
+        success: result => {
+          const file = result.tempFiles && result.tempFiles[0];
+          if (file) this.onProfileAvatar({ detail: { avatarUrl: file.tempFilePath } });
+        },
+        fail: error => this.onProfileAvatarError({ detail: error }),
+      });
+    },
+    onProfileAvatarError(event) {
+      if (/cancel/i.test(event.detail.errMsg || '')) return;
+      this.setData({ profileError: '头像未能打开，请在微信中重试，也可从相册选择' });
+    },
     onProfileAvatar(event) {
       if (this.data.profileSaving || !event.detail.avatarUrl) return;
+      this.profileRecovery = null;
       this.setData({ avatarDraft: event.detail.avatarUrl, profileDirty: true, profileError: '' });
     },
     async onProfileSave() {
       if (this.data.profileSaving || this.data.profileLoading) return;
       const nickname = (this.data.nicknameInput || '').trim();
       if (!nickname || nickname.length > 12 || this.data.nicknameValid === false) { this.setData({ profileError: '昵称请填写 1–12 字' }); return; }
+      this.profileRecovery = null;
       this.setData({ profileSaving: true, profileError: '' });
       try {
         let avatarData;
@@ -69,6 +106,7 @@ function profileMethods(api) {
           profile = await request(api, 'getProfile');
           cacheProfile(api, profile);
         } catch (error) { /* 保存已成功，回读失败时显示保存结果，下次打开重试读取。 */ }
+        this.avatarRetryUsed = false;
         this.setData({ profile, nicknameInput: profile.nickname, avatarDraft: '', profileDirty: false, profileEditing: false });
         api.showToast({ title: '资料已保存', icon: 'success' });
       } catch (error) { this.setData({ profileError: error.message || '没有保存成功，请重试' }); }

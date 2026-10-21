@@ -1,6 +1,6 @@
 const { STORAGE_KEY, amountToCents, money, createLedger, restoreLedger, summarize, validateExpense, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers, expenseShares, configureRepresentatives } = require('../../../utils/aa-ledger');
 const { request } = require('../../../utils/aa-cloud');
-const { saveReceipt } = require('../../../utils/aa-receipt');
+const { saveReceipt, createInvitationCover } = require('../../../utils/aa-receipt');
 const { publicReceipt } = require('../../../utils/aa-public-receipt');
 const newBookMethods = require('./new-book');
 const { profileMethods } = require('../../../utils/user-profile');
@@ -270,6 +270,7 @@ module.exports = (wx, settlementPage = false) => ({
     wx.showModal({ title: '重新打开账本', content: '未保存的修改会丢失，是否重新打开？', success: (result) => { if (result.confirm) this.onRetry(); } });
   },
   onOwnLedger() { wx.reLaunch({ url: '/pages/tools/aa-ledger/index' }); },
+  prepareInvitationCover() { return createInvitationCover(wx, this.ledger.title); },
   async onPrepareShare() {
     if (this.data.busy || this.data.readOnly || !this.data.cloudReady) return;
     if (this.data.configuring && this.memberDraftOriginal !== this.memberDraftKey()) {
@@ -278,8 +279,11 @@ module.exports = (wx, settlementPage = false) => ({
     }
     this.setData({ busy: true, error: '' });
     try {
-      const result = await this.cloudRequest('share', { ledgerId: this.ledgerId, revision: this.revision });
-      this.setData({ shareToken: result.shareToken, shareReady: true });
+      const [result, imageUrl] = await Promise.all([
+        this.cloudRequest('share', { ledgerId: this.ledgerId, revision: this.revision }),
+        this.prepareInvitationCover(),
+      ]);
+      this.setData({ shareToken: result.shareToken, shareImage: imageUrl, shareReady: true });
     } catch (error) { this.setData({ error: error.message, conflict: error.code === 'CONFLICT' }); }
     finally { this.setData({ busy: false }); }
   },
@@ -297,8 +301,8 @@ module.exports = (wx, settlementPage = false) => ({
   onTransfersClose() { this.setData({ transferPanel: false }); },
   onShareAppMessage() {
     this.setData({ sharePanel: false });
-    if (!this.data.shareToken || !this.data.shareReady) return { title: '几样工具，刚好够用', path: '/pages/index/index' };
-    return { title: `邀请你加入「${this.data.title}」`, path: `/pages/tools/aa-ledger/index?share=${encodeURIComponent(this.data.shareToken)}&invite=1` };
+    if (!this.data.shareToken || !this.data.shareReady) return { title: '几样工具，刚好够用', path: '/pages/index/index', imageUrl: '/assets/images/aa-invitation.png' };
+    return { title: `邀请你加入「${this.data.title}」`, path: `/pages/tools/aa-ledger/index?share=${encodeURIComponent(this.data.shareToken)}&invite=1`, imageUrl: this.data.shareImage || '/assets/images/aa-invitation.png' };
   },
   onField(event) {
     const field = event.currentTarget.dataset.field;
@@ -397,6 +401,7 @@ module.exports = (wx, settlementPage = false) => ({
     this.onConfigure();
     this.setData({ bindings: [], shareReady: false });
     await this.onBindingsOpen();
+    if (this.data.configuring && !this.data.error) await this.onPrepareShare();
   },
   memberDraftKey() {
     return JSON.stringify({ mode: this.data.draftMode, members: this.data.familyDraft.map(({ name, family, free, representative }) => ({ name, family, free, representative })) });
@@ -408,7 +413,8 @@ module.exports = (wx, settlementPage = false) => ({
       claims: this.data.bindings.filter((claim) => claim.name === name),
     })) });
   },
-  async onInvitationContinue() {
+  async onInvitationContinue(event) {
+    if (event && event.detail && event.detail.value && typeof event.detail.value.nickname === 'string') this.setData({ nicknameInput: event.detail.value.nickname });
     if (!this.data.avatarDraft && !this.data.profile.avatar) { this.setData({ profileError: '请选择头像' }); return; }
     await profileMethods(wx).onProfileSave.call(this);
     if (!this.data.profileError && this.data.profile.nickname && this.data.profile.avatar) return this.onRetry();
@@ -551,7 +557,7 @@ module.exports = (wx, settlementPage = false) => ({
     const index = Number(event.currentTarget.dataset.index);
     if (this.data.ready && index < this.ledger.members.length) { wx.showToast({ title: '已有成员需保留，以免影响历史账目和绑定', icon: 'none' }); return; }
     const selected = this.data.creatorIndex;
-    this.setData({ familyDraft: this.data.familyDraft.filter((item, i) => i !== index), creatorIndex: selected === index ? -1 : selected > index ? selected - 1 : selected });
+    this.setData({ shareReady: false, familyDraft: this.data.familyDraft.filter((item, i) => i !== index), creatorIndex: selected === index ? -1 : selected > index ? selected - 1 : selected });
     if (this.data.draftMode === 'family') this.refreshGroups();
   },
   onRepresentative(event) {
@@ -580,16 +586,19 @@ module.exports = (wx, settlementPage = false) => ({
     this.setData({ shareReady: false, familyDraft: draft, familyGroups: buildGroups(draft, existing.length ? existing : [fallback]), selectedCount: draft.filter((item) => item.selected).length });
   },
   onAddFamily() {
+    this.releaseMemberFocus();
     if (this.data.familyGroups.length >= 20) { this.setData({ error: '最多设置 20 个分组' }); return; }
     const names = this.data.familyGroups.map((group) => group.name);
     this.setData({ familyGroups: buildGroups(this.data.familyDraft, [...names, nextGroupName(names, this.data.groupStyle)]), error: '' });
   },
   onRemoveFamily(event) {
+    this.releaseMemberFocus();
     const name = event.currentTarget.dataset.family;
     if (this.data.familyGroups.length <= 1 || this.data.familyDraft.some((item) => item.family === name)) return;
     this.setData({ familyGroups: buildGroups(this.data.familyDraft, this.data.familyGroups.filter((group) => group.name !== name).map((group) => group.name)) });
   },
   moveToFamily(index, family) {
+    this.releaseMemberFocus();
     if (this.data.readOnly || this.data.busy) return;
     this.setData({ familyDraft: assignGroup(this.data.familyDraft, index, family, this.data.familyGroups) });
     this.refreshGroups();

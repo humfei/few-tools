@@ -331,3 +331,9 @@ button.new-add-member { width: 100%; text-align: left; margin: 0; padding: 22rpx
 .new-leader-option radio { transform: scale(.7); margin-right: -8rpx; }
 .new-member-row .member-icon { width: 48rpx; }
 .new-member-row .member-avatar { margin-right: 0; }
+
+.join-nickname-label { font-size: 28rpx; color: #71604a; margin-bottom: 16rpx; }
+.invitation-profile .field { min-height: 88rpx; background: #fffdf8; }
+
+.join-album { width: auto; margin: -26rpx auto 40rpx; padding: 12rpx 24rpx; background: transparent; color: #82735f; font-size: 25rpx; }
+.join-album::after { border: none; }

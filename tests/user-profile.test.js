@@ -108,3 +108,45 @@ test('保存失败保留缓存，保存成功但回读失败使用保存结果�
   assert.equal(p.data.profile.nickname, '新名');
   assert.equal(p.data.profileError, '');
 });
+
+
+test('头像相册入口复用头像草稿，取消选择不覆盖已填资料', () => {
+  let options;
+  const p = { ...profileMethods({ chooseMedia(value) { options = value; } }), data: { profile: {}, nicknameInput: '小林' }, setData(value) { Object.assign(this.data, value); } };
+  p.onProfileAlbum();
+  assert.deepEqual(options.sourceType, ['album']);
+  options.success({ tempFiles: [{ tempFilePath: 'local-avatar' }] });
+  assert.equal(p.data.avatarDraft, 'local-avatar');
+  options.fail({ errMsg: 'chooseMedia:fail cancel' });
+  assert.equal(p.data.avatarDraft, 'local-avatar');
+  assert.equal(p.data.nicknameInput, '小林');
+});
+
+
+test('失效头像清除缓存并回读新地址，重复失败不循环请求且不覆盖昵称草稿', async () => {
+  let calls = 0;
+  let cache;
+  const api = { removeStorageSync() { cache = null; }, setStorageSync(key, value) { cache = value; }, cloud: { init() {}, async callFunction() { calls += 1; return { result: { ok: true, data: { nickname: '小林', avatar: 'https://avatar.test/fresh' } } }; } } };
+  const p = { ...profileMethods(api), data: { profile: { nickname: '小林', avatar: 'https://avatar.test/expired' }, nicknameInput: '正在编辑的昵称' }, setData(value) { Object.assign(this.data, value); } };
+  await p.onProfileImageError();
+  assert.equal(p.data.profile.avatar, 'https://avatar.test/fresh');
+  assert.equal(p.data.nicknameInput, '正在编辑的昵称');
+  assert.equal(cache.profile.avatar, 'https://avatar.test/fresh');
+  await p.onProfileImageError();
+  assert.equal(calls, 1);
+  assert.equal(cache, null);
+  assert.equal(p.data.profile.avatar, '');
+  assert.equal(p.data.profile.nickname, '小林');
+});
+
+test('头像回读期间选了新头像，迟到结果不能覆盖新草稿', async () => {
+  let complete;
+  const api = { removeStorageSync() {}, cloud: { init() {}, callFunction() { return new Promise(resolve => { complete = resolve; }); } } };
+  const p = { ...profileMethods(api), data: { profile: { nickname: '小林', avatar: 'expired' } }, setData(value) { Object.assign(this.data, value); } };
+  const loading = p.onProfileImageError();
+  p.onProfileAvatar({ detail: { avatarUrl: 'new-local-avatar' } });
+  complete({ result: { ok: true, data: { nickname: '旧昵称', avatar: 'old-remote' } } });
+  await loading;
+  assert.equal(p.data.avatarDraft, 'new-local-avatar');
+  assert.equal(p.data.profile.nickname, '小林');
+});

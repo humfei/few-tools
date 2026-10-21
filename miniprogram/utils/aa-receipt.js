@@ -98,4 +98,56 @@ async function saveReceipt(api, data) {
   await new Promise((resolve, reject) => api.saveImageToPhotosAlbum({ filePath: result.tempFilePath, success: resolve, fail: reject }));
 }
 
-module.exports = { receiptLayout, saveReceipt };
+function invitationTitleLines(title, measure, width = 820) {
+  const lines = [];
+  let line = '';
+  for (const character of Array.from(title)) {
+    if (line && measure(line + character) > width) { lines.push(line); line = ''; }
+    line += character;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+async function createInvitationCover(api, title) {
+  const canvas = await new Promise((resolve, reject) => {
+    api.createSelectorQuery().select('#invitationCanvas').fields({ node: true }).exec(result => {
+      if (result[0] && result[0].node) resolve(result[0].node);
+      else reject(new Error('邀请封面未准备好，请重试'));
+    });
+  });
+  canvas.width = 1000; canvas.height = 800;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f4f1eb'; ctx.fillRect(0, 0, 1000, 800);
+  ctx.fillStyle = '#fffdf7'; ctx.fillRect(45, 45, 910, 710);
+  ctx.fillStyle = '#b94f2b'; ctx.fillRect(88, 104, 824, 5);
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#82735f'; ctx.font = '30px sans-serif';
+  ctx.fillText('邀你加入账本', 88, 144);
+  let size = 64;
+  let lines;
+  do {
+    ctx.font = `bold ${size}px sans-serif`;
+    lines = invitationTitleLines(title, text => ctx.measureText(text).width);
+    if (lines.length <= 2) break;
+    size -= 2;
+  } while (size > 32);
+  ctx.fillStyle = '#343831';
+  lines.forEach((line, index) => ctx.fillText(line, 88, 202 + index * (size + 14)));
+  ctx.fillStyle = '#e9e3d7'; ctx.fillRect(275, 394, 542, 264);
+  ctx.fillStyle = '#f9f6ef'; ctx.fillRect(253, 374, 542, 264);
+  const colors = ['#b94f2b', '#497c69', '#a17b35'];
+  colors.forEach((color, index) => {
+    const y = 431 + index * 74;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(321, y, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d4cbbc'; ctx.fillRect(365, y - 5, 210 - index * 20, 10);
+    ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(670, y); ctx.lineTo(687, y + 14); ctx.lineTo(714, y - 15); ctx.stroke();
+  });
+  ctx.fillStyle = '#b94f2b'; ctx.beginPath(); ctx.arc(195, 513, 72, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fffdf7'; ctx.font = 'bold 45px sans-serif'; ctx.fillText('AA', 163, 487);
+  ctx.fillStyle = '#82735f'; ctx.font = '26px sans-serif'; ctx.fillText('一起出发 · 一起记账', 88, 699);
+  const result = await new Promise((resolve, reject) => api.canvasToTempFilePath({ canvas, fileType: 'png', success: resolve, fail: reject }));
+  return result.tempFilePath;
+}
+
+module.exports = { receiptLayout, saveReceipt, invitationTitleLines, createInvitationCover };

@@ -19,6 +19,6 @@
     <view class="page-description">换个关键词试试，或查看全部工具。</view>
     <button class="button button-secondary empty-state__button" hover-class="button-pressed" bindtap="onClearSearch">查看全部工具</button>
   </view>
-  <view class="home-note"><text class="note-line"></text><text>小工具，随手用。</text></view>
+  <view class="home-note"><text class="note-line"></text><text>小工具，随手用。</text><text class="home-version">{{version}}</text></view>
   <view class="home-filing"><button bindtap="onOpenFiling">{{filingNumber}}</button><text>工信部备案查询</text></view>
 </view>

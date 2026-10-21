@@ -6,6 +6,7 @@ const { STORAGE_KEY, orderTools } = require('../../utils/tool-order');
 Page({
   data: {
     filingNumber: APP_INFO.filingNumber,
+    version: APP_INFO.version,
     keyword: '',
     visibleTools: filterTools(tools),
   },

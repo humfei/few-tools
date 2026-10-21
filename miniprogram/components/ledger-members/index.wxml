@@ -5,7 +5,7 @@
       <view wx:if="{{error}}" class="error">{{error}}</view>
         <view class="invite">
           <button wx:if="{{invitationReady}}" class="primary" open-type="share" disabled="{{busy}}">邀请成员</button>
-          <button wx:else class="primary" data-action="invite" bindtap="onAction" disabled="{{busy}}">邀请成员</button>
+          <button wx:elif="{{error}}" class="primary" data-action="invite" bindtap="onAction" disabled="{{busy}}">重试准备邀请</button><button wx:else class="primary" disabled loading="{{busy}}">{{busy ? '准备邀请' : invitationActive ? '保存后邀请' : '邀请未开启'}}</button>
           <button wx:if="{{invitationActive}}" class="muted refresh" data-action="revoke" bindtap="onAction" disabled="{{busy}}">停止邀请</button>
         </view>
         <slot name="settings"></slot>

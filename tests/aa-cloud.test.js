@@ -113,6 +113,7 @@ function page(api, cloudRequest) {
   new Script(fs.readFileSync(filename, 'utf8')).runInNewContext({ Page(value) { result = value; }, wx: api, require: createRequire(filename) });
   result.data = structuredClone(result.data);
   result.setData = (value) => Object.assign(result.data, value);
+  result.prepareInvitationCover = async () => '/mock/invitation-cover.png';
   result.cloudRequest = cloudRequest;
   return result;
 }
@@ -718,10 +719,12 @@ test('新账本无支出也能邀请，未保存成员设置不能准备邀请�
   p.setData({ ready: true, cloudReady: true });
   await p.onMembersOpen();
   assert.equal(p.data.configuring, true);
-  assert.deepEqual(calls, ['bindings']);
+  assert.deepEqual(calls, ['bindings', 'share']);
+  assert.equal(p.data.shareReady, true);
+  assert.equal(p.onShareAppMessage().imageUrl, '/mock/invitation-cover.png');
   p.setData({ draftMode: 'family' });
   await p.onMembersAction({ detail: { action: 'invite' } });
-  assert.deepEqual(calls, ['bindings']);
+  assert.deepEqual(calls, ['bindings', 'share']);
   p.setData({ draftMode: 'personal' });
   await p.onMembersAction({ detail: { action: 'invite' } });
   assert.equal(p.data.shareReady, true);
@@ -822,7 +825,7 @@ test('邀请入口已有资料跳过填写，未设置资料时不加载账本',
 
 test('成员编辑选队伍支持取消且只移动指定成员，重新打开抽屉刷新绑定', async () => {
   let reads = 0;
-  const p = page({ showToast() {} }, async () => { reads += 1; return { claims: [], visitors: [] }; });
+  const p = page({ showToast() {} }, async action => { if (action === 'bindings') reads += 1; return { claims: [], visitors: [], shareToken: 'test-token' }; });
   p.ledger = { ...ledger(), settlementMode: 'family', familyNames: ['山队', '水队'], familyRepresentatives: [0, 1] };
   p.setData({ ready: true, cloudReady: true });
   await p.onMembersOpen();
@@ -1012,4 +1015,57 @@ test('成员管理新增成员后保存保持旧成员索引及支出，编辑�
   assert.deepEqual(saved.expenses, p.ledger.expenses);
   assert.equal(saved.familyNames[2], family);
   assert.ok(saved.familyRepresentatives.includes(2));
+});
+
+
+test('分组操作释放成员焦点，旧输入框失焦不打断下一位输入', () => {
+  let hidden = 0;
+  let sheet;
+  const p = page({ hideKeyboard() { hidden += 1; }, showActionSheet(value) { sheet = value; }, showToast() {} }, async () => {});
+  p.initializeNewMembers();
+  const first = p.data.familyGroups[0].name;
+  p.onInlineMemberAdd({ currentTarget: { dataset: { family: first } } });
+  assert.equal(p.data.inlineFocus, 0);
+  p.onAddFamily();
+  assert.equal(p.data.inlineFocus, -1);
+  const second = p.data.familyGroups[1].name;
+  p.setData({ inlineFocus: 0 });
+  p.onNewGroupRemove({ currentTarget: { dataset: { family: second } } });
+  assert.equal(p.data.inlineFocus, -1);
+  p.onAddFamily();
+  p.setData({ inlineFocus: 0 });
+  p.onNewGroupRemove({ currentTarget: { dataset: { family: first } } });
+  sheet.success({ tapIndex: 0 });
+  assert.equal(p.data.inlineFocus, -1);
+  assert.ok(hidden >= 4);
+  p.setData({ inlineFocus: 1 });
+  p.onInlineMemberBlur({ currentTarget: { dataset: { index: 0 } } });
+  assert.equal(p.data.inlineFocus, 1);
+  p.onInlineMemberBlur({ currentTarget: { dataset: { index: 1 } } });
+  assert.equal(p.data.inlineFocus, -1);
+});
+
+
+test('准备邀请失败不启用分享，编辑姓名后必须保存再邀请', async () => {
+  const p = page({ showToast() {} }, async action => {
+    if (action === 'bindings') return { claims: [], visitors: [] };
+    throw new Error('网络暂不可用');
+  });
+  p.ledger = createLedger('出游', ['甲', '乙']);
+  p.setData({ ready: true, cloudReady: true });
+  await p.onMembersOpen();
+  assert.equal(p.data.shareReady, false);
+  assert.match(p.data.error, /网络/);
+  p.setData({ shareReady: true });
+  p.onInlineMemberName({ currentTarget: { dataset: { index: 0 } }, detail: { value: '小林' } });
+  assert.equal(p.data.shareReady, false);
+});
+
+test('邀请提交从表单读取微信快捷填写的昵称，头像失败提供反馈', async () => {
+  const p = page({}, async () => {});
+  await p.onInvitationContinue({ detail: { value: { nickname: '微信快捷昵称' } } });
+  assert.equal(p.data.nicknameInput, '微信快捷昵称');
+  assert.match(p.data.profileError, /头像/);
+  p.onProfileAvatarError({ detail: { errMsg: 'chooseAvatar:fail unavailable' } });
+  assert.match(p.data.profileError, /重试/);
 });

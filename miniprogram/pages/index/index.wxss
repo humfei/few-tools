@@ -18,3 +18,5 @@ button.settings-entry { display: flex; align-items: center; justify-content: cen
 .settings-icon { display: block; width: 42rpx; height: 42rpx; }
 .home-filing { margin-top: 32rpx; padding-top: 24rpx; border-top: 1rpx solid var(--color-border); text-align: center; color: #827e74; font-size: 20rpx; }
 .home-filing button { margin: 0; padding: 8rpx 0; width: 100%; background: transparent; color: #655b4e; font-weight: normal; font-size: 24rpx; }
+
+.home-version { margin-left: auto; flex-shrink: 0; font-variant-numeric: tabular-nums; }

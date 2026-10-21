@@ -24,6 +24,7 @@ module.exports = (wx) => ({
     if (!this.data.familyDraft[index] || this.data.readOnly || this.data.busy) return;
     // 输入过程中只更新草稿，不重新渲染包含原生 input 的列表，避免键盘失焦。
     this.data.familyDraft[index].name = event.detail.value;
+    if (this.data.shareReady) this.setData({ shareReady: false });
     this.data.familyGroups.forEach(group => {
       const member = group.members.find(item => item.index === index);
       if (member) member.name = event.detail.value;
@@ -35,7 +36,14 @@ module.exports = (wx) => ({
     if (!member || !member.name.trim()) return;
     this.onInlineMemberAdd({ currentTarget: { dataset: { family: member.family } } });
   },
-  onInlineMemberBlur() { this.setData({ inlineFocus: -1 }); },
+  onInlineMemberBlur(event) {
+    // 上一个输入框延迟触发 blur 时，不清除“下一位”的新焦点。
+    if (this.data.inlineFocus === Number(event.currentTarget.dataset.index)) this.setData({ inlineFocus: -1 });
+  },
+  releaseMemberFocus() {
+    this.setData({ inlineFocus: -1 });
+    if (wx.hideKeyboard) wx.hideKeyboard();
+  },
   cleanNewMembers() {
     if (this.data.ready && this.data.familyDraft.slice(0, this.ledger.members.length).some(item => !item.name.trim())) {
       this.setData({ error: '请填写已有成员的姓名' }); return false;
@@ -85,6 +93,7 @@ module.exports = (wx) => ({
     this.onRemoveDraftMember({ currentTarget: { dataset: { index } } });
   },
   onNewGroupRename(event) {
+    this.releaseMemberFocus();
     this.setData({ newGroupPanel: true, newGroupOriginal: event.currentTarget.dataset.family, newGroupName: event.currentTarget.dataset.family, newGroupError: '', suggestionRound: 0 });
     this.onNewGroupSuggestions();
   },
@@ -101,14 +110,16 @@ module.exports = (wx) => ({
   onNewGroupSuggestion(event) { this.setData({ newGroupName: event.currentTarget.dataset.name, newGroupError: '' }); },
   onNewGroupClose() { this.setData({ newGroupPanel: false }); },
   onNewGroupSave() {
+    this.releaseMemberFocus();
     const name = this.data.newGroupName.trim();
     const previous = this.data.newGroupOriginal;
     if (!name || name.length > 12) { this.setData({ newGroupError: '组名请填写 1–12 字' }); return; }
     if (this.data.familyGroups.some(group => group.name !== previous && group.name === name)) { this.setData({ newGroupError: '这个组名已被使用' }); return; }
     const draft = this.data.familyDraft.map(item => item.family === previous ? { ...item, family: name } : item);
-    this.setData({ familyDraft: draft, familyGroups: buildGroups(draft, this.data.familyGroups.map(group => group.name === previous ? name : group.name)), newGroupPanel: false });
+    this.setData({ familyDraft: draft, familyGroups: buildGroups(draft, this.data.familyGroups.map(group => group.name === previous ? name : group.name)), shareReady: false, newGroupPanel: false });
   },
   onNewGroupRemove(event) {
+    this.releaseMemberFocus();
     const family = event.currentTarget.dataset.family;
     if (this.data.familyGroups.length <= 1) { wx.showToast({ title: '至少保留一个组', icon: 'none' }); return; }
     const groups = this.data.familyGroups.filter(group => group.name !== family);
