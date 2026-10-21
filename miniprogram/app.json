@@ -9,7 +9,8 @@
     "pages/tools/date-calculator/index",
     "pages/settings/index",
     "pages/filing/index",
-    "pages/tool-order/index"
+    "pages/tool-order/index",
+    "pages/tools/image-compressor/index"
   ],
   "window": {
     "navigationBarTitleText": "几样工具",

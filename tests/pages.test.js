@@ -230,7 +230,7 @@ test('恢复默认顺序需要确认且仅移除排序配置，读取失败禁�
   confirm = true;
   page.onReset();
   assert.deepEqual(removed, ['few-tools:tool-order:v1']);
-  assert.equal(page.data.items[0].id, 'random-choice');
+  assert.equal(page.data.items[0].id, 'aa-ledger');
   const failed = loadPage('pages/tool-order/index.js', {
     getStorageSync() { throw new Error('读取失败'); },
     setStorageSync() { assert.fail('不应覆盖未读取的配置'); },
@@ -285,8 +285,10 @@ test('水印独立使用原尺寸PNG，切换模式清除旧结果且压缩不�
     canvasToTempFilePath(options) { exports.push(options); options.success({ tempFilePath: 'result.png' }); },
     getFileSystemManager: () => ({ getFileInfo: (options) => options.success({ size: 500 }) }),
   });
+  page.reviewImage = async () => {};
   page.onLoad();
   page.canvasNode = async () => ({ createImage: () => ({ width: 3000, height: 2000, set src(value) { this.onload(); } }), getContext: () => context });
+  page.reviewImage = async () => {};
   page.originalBytes = 1000;
   page.setData({ source: 'sample.png', sizeIndex: 0 });
   page.onMode({ currentTarget: { dataset: { mode: 'watermark' } } });
@@ -342,6 +344,7 @@ test('图片处理使用白底和指定尺寸，失败释放忙碌状态且保�
     saveImageToPhotosAlbum: (options) => options.fail({ errMsg: 'auth deny' }),
   });
   page.canvasNode = async () => canvas;
+  page.reviewImage = async () => {};
   page.originalBytes = 1000;
   page.setData({ source: 'original.jpg' });
   await page.onCompress();
@@ -362,14 +365,14 @@ test('图片处理使用白底和指定尺寸，失败释放忙碌状态且保�
   assert.ok(page.data.error);
 });
 
-test('选图取消保留原图，超限图片被拦截', async () => {
+test('重新选图清空旧图，取消及超限不展示图片', async () => {
   let cancel = true;
   const page = loadPage('pages/tools/image-compressor/index.js', {
     chooseMedia(options) { if (cancel) options.fail({ errMsg: 'chooseMedia:fail cancel' }); else options.success({ tempFiles: [{ size: 21 * 1024 * 1024 }] }); },
   });
   page.setData({ source: 'previous.jpg' });
   await page.onChoose();
-  assert.equal(page.data.source, 'previous.jpg');
+  assert.equal(page.data.source, '');
   assert.equal(page.data.error, '');
   cancel = false;
   await page.onChoose();
@@ -389,6 +392,7 @@ test('证件照按裁切选区导出，预览和保存复用同一文件，参�
     saveImageToPhotosAlbum(options) { saved = options.filePath; options.success({}); },
     showToast() {},
   });
+  page.reviewImage = async () => {};
   page.onLoad();
   page.originalBytes = 10000;
   page.setData({ source: 'original.jpg', sourceWidth: 1200, sourceHeight: 900 });
@@ -542,7 +546,7 @@ test('搜索无结果后可清空并恢复工具列表', () => {
   assert.equal(page.data.visibleTools.length, 0);
   page.onClearSearch();
   assert.equal(page.data.keyword, '');
-  assert.equal(page.data.visibleTools.length, 5);
+  assert.equal(page.data.visibleTools.length, 6);
 });
 
 test('输入、复制和清空保持文本与统计一致', () => {
@@ -744,4 +748,27 @@ test('逐项建账先选家庭再填成员，负责人跟随单选保存，转�
   assert.equal(p.data.transfers[0].from, '丙');
   assert.equal(p.data.transfers[0].to, '乙');
   assert.equal(p.data.transfers[0].amount, '30.00');
+});
+
+
+test('图片审核服务失败清空原图和旧结果，不能预览或保存', async () => {
+  let saved = 0;
+  const ctx = { fillRect() {}, drawImage() {} };
+  const canvas = { getContext() { return ctx; }, createImage() { return { width: 100, height: 100, set src(value) { this.onload(); } }; } };
+  const page = loadPage('pages/tools/image-compressor/index.js', {
+    canvasToTempFilePath(options) { options.success({ tempFilePath: 'audit.jpg' }); },
+    getFileSystemManager() { return { readFile(options) { options.success({ data: '/9j/AA==' }); } }; },
+    cloud: { init() {}, async callFunction() { throw new Error('offline'); } },
+    previewImage() { assert.fail('审核失败不能预览'); },
+    saveImageToPhotosAlbum() { saved += 1; },
+  });
+  page.canvasNode = async () => canvas;
+  page.setData({ source: 'original', result: 'old-result', cropView: {} });
+  await assert.rejects(page.reviewImage('original'));
+  assert.equal(page.data.source, '');
+  assert.equal(page.data.result, '');
+  assert.equal(page.data.cropView, null);
+  page.onPreview();
+  await page.onSave();
+  assert.equal(saved, 0);
 });

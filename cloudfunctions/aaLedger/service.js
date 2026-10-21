@@ -1,3 +1,4 @@
+const { checkImage } = require('./content-safety');
 const { shareLedger } = require('./share-ledger');
 const { readProfile, profileView, saveProfile, memberAvatars } = require('./profile');
 const crypto = require('node:crypto');
@@ -39,6 +40,7 @@ function createHandler(db, cloud) {
   return async (event = {}, context = {}) => {
     try {
       if (context.APPID !== APPID || !context.OPENID) fail('AUTH', '请从几样工具小程序打开');
+      if (event.action === 'checkImage') return { ok: true, data: await checkImage(event, context, cloud) };
       const owner = hash(context.OPENID);
       if (event.action === 'getProfile') return { ok: true, data: await profileView(await readProfile(db, owner), cloud) };
       if (event.action === 'saveProfile') return { ok: true, data: await saveProfile(db, owner, event, cloud) };
@@ -303,7 +305,7 @@ function createHandler(db, cloud) {
       });
       return { ok: true, data: result };
     } catch (error) {
-      const known = ['AUTH', 'INVALID', 'CONFLICT', 'SHARE', 'EMPTY', 'ACTION', 'NOT_FOUND', 'CLAIM', 'PROFILE'].includes(error.code);
+      const known = ['AUTH', 'INVALID', 'CONFLICT', 'SHARE', 'EMPTY', 'ACTION', 'NOT_FOUND', 'CLAIM', 'PROFILE', 'CONTENT_REJECTED', 'SAFETY_UNAVAILABLE'].includes(error.code);
       if (!known) console.error('AA cloud operation failed', error.code || error.errCode || 'UNKNOWN');
       return { ok: false, code: known ? error.code : 'SERVER', message: known ? error.message : '暂时无法打开账本，请稍后重试' };
     }

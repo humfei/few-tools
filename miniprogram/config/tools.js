@@ -1,18 +1,6 @@
 // 新工具同时在 app.json 注册页面，并在此配置首页入口。
 const tools = [
   {
-    id: 'random-choice', name: '随机决定', description: '抽签选择 · 随机分组',
-    category: '生活工具', badge: '签',
-    keywords: ['随机', '抽签', '选择', '分组', '吃什么'],
-    path: '/pages/tools/random-choice/index',
-  },
-  {
-    id: 'date-calculator', name: '日期计算', description: '日期间隔 · 前后推算',
-    category: '计算工具', badge: '日',
-    keywords: ['日期', '天数', '倒数日', '日历', '时间'],
-    path: '/pages/tools/date-calculator/index',
-  },
-  {
     id: 'aa-ledger',
     name: 'AA账本',
     description: '共同开销 · 分摊结算',
@@ -29,6 +17,19 @@ const tools = [
     badge: '牌',
     keywords: ['锄大地', '大老二', '扑克牌', '计分', '记分', 'big two'],
     path: '/pages/tools/big-two/index',
+  },
+  { id: 'image-compressor', name: '图片工具', description: '压缩 · 裁切 · 加水印', category: '图片工具', badge: '图', keywords: ['图片', '压缩', '裁切', '水印', '证件照'], path: '/pages/tools/image-compressor/index' },
+  {
+    id: 'random-choice', name: '随机决定', description: '抽签选择 · 随机分组',
+    category: '生活工具', badge: '签',
+    keywords: ['随机', '抽签', '选择', '分组', '吃什么'],
+    path: '/pages/tools/random-choice/index',
+  },
+  {
+    id: 'date-calculator', name: '日期计算', description: '日期间隔 · 前后推算',
+    category: '计算工具', badge: '日',
+    keywords: ['日期', '天数', '倒数日', '日历', '时间'],
+    path: '/pages/tools/date-calculator/index',
   },
   {
     id: 'text-counter',

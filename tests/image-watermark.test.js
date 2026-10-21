@@ -28,7 +28,10 @@ test('全屏水印重复绘制到多个行列，旋转并恢复画布状态', ()
   assert.ok(result.count > 10);
   assert.equal(points.length, result.count);
   assert.ok(new Set(points.map((point) => point[1])).size > 3);
-  assert.ok(points.some(([x]) => x > 700));
+  assert.ok(points.some(([x]) => x < 0));
+  assert.ok(points.some(([x]) => x > 1000));
+  assert.ok(points.some(([, y]) => y < 0));
+  assert.ok(points.some(([, y]) => y > 600));
   assert.ok(angles.every((angle) => angle === -Math.PI / 6));
   assert.equal(context.restored, true);
 });

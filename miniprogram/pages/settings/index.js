@@ -10,7 +10,7 @@ Page({
     profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true,
     appInfo: APP_INFO, version: APP_INFO.version, section: '', error: '', storageReady: false, busy: false,
     records: [], used: '', limit: '', percent: 0, otherCount: 0,
-    networks: tools.map((tool) => ({ id: tool.id, name: tool.name, status: tool.id === 'aa-ledger' ? '需要联网' : NETWORK_DETAILS[tool.id] ? '无需联网' : '待补充说明', detail: NETWORK_DETAILS[tool.id] || '该工具联网情况尚未说明。' })),
+    networks: tools.map((tool) => ({ id: tool.id, name: tool.name, status: ['aa-ledger', 'image-compressor'].includes(tool.id) ? '需要联网' : NETWORK_DETAILS[tool.id] ? '无需联网' : '待补充说明', detail: NETWORK_DETAILS[tool.id] || '该工具联网情况尚未说明。' })),
   },
   onLoad(options = {}) {
     if (['storage', 'network', 'help', 'privacy'].includes(options.section)) this.setData({ section: options.section });

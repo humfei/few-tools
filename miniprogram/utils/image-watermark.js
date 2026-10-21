@@ -41,8 +41,10 @@ function drawWatermark(context, width, height, options) {
       const gapY = Math.max(fontSize * 4, Math.min(width, height) * 0.18);
       context.textAlign = 'center';
       let count = 0;
-      for (let row = 0, cy = gapY / 2; cy < height + gapY; row += 1, cy += gapY) {
-        for (let cx = row % 2 ? 0 : gapX / 2; cx < width + gapX / 2; cx += gapX) {
+      // 负角度使文字从左下向右上倾斜；画布外多铺一圈，避免边缘留空。
+      const padding = Math.max(gapY, textWidth / 2 + fontSize);
+      for (let row = 0, cy = -padding; cy < height + padding; row += 1, cy += gapY) {
+        for (let cx = -gapX + (row % 2 ? 0 : gapX / 2); cx < width + gapX; cx += gapX) {
           context.save();
           context.translate(cx, cy);
           context.rotate(-Math.PI / 6);
