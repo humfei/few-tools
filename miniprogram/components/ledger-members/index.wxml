@@ -1,0 +1,14 @@
+<view class="mask" catchtouchmove="preventMove">
+  <view class="panel">
+    <view class="heading"><text>成员管理</text><button data-action="close" bindtap="onAction" disabled="{{busy}}" aria-label="关闭成员管理">×</button></view>
+    <scroll-view class="content" scroll-y>
+      <view wx:if="{{error}}" class="error">{{error}}</view>
+        <view class="invite">
+          <button wx:if="{{invitationReady}}" class="primary" open-type="share" disabled="{{busy}}">邀请成员</button>
+          <button wx:else class="primary" data-action="invite" bindtap="onAction" disabled="{{busy}}">邀请成员</button>
+          <button wx:if="{{invitationActive}}" class="muted refresh" data-action="revoke" bindtap="onAction" disabled="{{busy}}">停止邀请</button>
+        </view>
+        <slot name="settings"></slot>
+    </scroll-view>
+  </view>
+</view>

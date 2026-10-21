@@ -1,5 +1,6 @@
 {
   "navigationBarTitleText": "分摊结算",
   "enablePullDownRefresh": true,
-  "backgroundTextStyle": "dark"
+  "backgroundTextStyle": "dark",
+  "usingComponents": { "ledger-members": "/components/ledger-members/index" }
 }

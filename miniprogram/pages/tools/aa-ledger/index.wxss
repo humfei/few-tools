@@ -203,7 +203,13 @@ button.overview-icon { display: flex; align-items: center; justify-content: cent
 .share-glyph { position: relative; width: 25rpx; height: 24rpx; border: 3rpx solid #71604a; border-top: 0; border-radius: 3rpx; margin-top: 12rpx; }
 .share-glyph::before { content: ''; position: absolute; left: 10rpx; top: -15rpx; width: 3rpx; height: 24rpx; background: #71604a; }
 .share-glyph::after { content: ''; position: absolute; left: 5rpx; top: -15rpx; width: 10rpx; height: 10rpx; border-top: 3rpx solid #71604a; border-left: 3rpx solid #71604a; transform: rotate(45deg); }
-button.transfer-entry { flex-shrink: 0; width: auto; margin: 0; padding: 16rpx 20rpx; border-radius: 10rpx; background: #b94f2b; color: #fffdf7; font-size: 25rpx; font-weight: normal; line-height: 1.5; }
+button.transfer-entry { flex-shrink: 0; width: auto; margin: 0; padding: 14rpx 16rpx; border: 1rpx solid #cfc4b2; border-radius: 10rpx; background: transparent; color: #71604a; font-size: 25rpx; font-weight: normal; line-height: 1.5; }
+.members-glyph { position: relative; width: 44rpx; height: 40rpx; }
+.members-glyph::before,.members-glyph::after { content: ''; position: absolute; width: 13rpx; height: 13rpx; border: 2.5rpx solid #71604a; border-radius: 50%; top: 1rpx; }
+.members-glyph::before { left: 3rpx; }
+.members-glyph::after { right: 2rpx; top: 5rpx; }
+.members-glyph > view { position: absolute; bottom: 0; left: 0; width: 23rpx; height: 15rpx; border: 2.5rpx solid #71604a; border-radius: 14rpx 14rpx 4rpx 4rpx; }
+.members-glyph > view::after { content: ''; position: absolute; bottom: -2.5rpx; left: 24rpx; width: 15rpx; height: 13rpx; border: 2.5rpx solid #71604a; border-left: 0; border-radius: 0 12rpx 4rpx 0; }
 .transfer-entry text { margin-left: 10rpx; }
 .overview-stats { display: flex; flex-wrap: wrap; gap: 24rpx; margin-top: 28rpx; padding-top: 24rpx; border-top: 1rpx solid #d9d0c0; }
 .overview-stats > view { flex: 1; min-width: 140rpx; }
@@ -220,3 +226,74 @@ button.ledger-tab-active { color: #b94f2b; font-weight: 600; border-bottom-color
 .member-avatar { display: inline-block; vertical-align: middle; flex-shrink: 0; width: 40rpx; height: 40rpx; margin-right: 10rpx; border-radius: 50%; }
 .member-avatar-fallback { background: #d8dfcf; color: #4c634b; font-size: 23rpx; text-align: center; line-height: 40rpx; }
 .payer-line { display: flex; align-items: center; flex-wrap: wrap; }
+.member-entry { padding: 12rpx 0; border-bottom: 1rpx solid #e2dacb; }
+.member-entry:last-child { border-bottom: 0; }
+.member-person { display: flex; align-items: center; font-size: 30rpx; }
+.member-binding { flex-shrink: 0; margin-left: auto; font-size: 23rpx; color: #82776a; white-space: nowrap; }
+.member-binding-own { color: #53674d; }
+.member-claim { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6rpx 16rpx; }
+.member-claim-actions { display: flex; align-items: center; gap: 20rpx; }
+.member-claim-actions button.text-button { font-size: 23rpx; padding: 12rpx 0; margin: 0; }
+.member-claim-actions button.member-confirm { color: #b94f2b; }
+
+.member-inline { display: flex; align-items: center; gap: 10rpx; min-width: 0; margin: 0; min-height: 76rpx; }
+.member-inline .family-chip { padding: 8rpx 4rpx; min-height: 68rpx; border-color: transparent; background: transparent; gap: 0; text-align: left; font-weight: 500; }
+.member-inline .family-chip-selected { background: #f5e4d6; border-color: #dcb79e; }
+.member-inline .member-person { flex: 1; min-width: 0; }
+.member-inline .member-avatar { width: 44rpx; height: 44rpx; line-height: 44rpx; margin-right: 12rpx; }
+.member-inline .member-display-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-inline .representative-tag { width: auto; padding: 4rpx 8rpx; background: #f4eadc; border-radius: 6rpx; font-size: 20rpx; }
+.member-inline radio { transform: scale(.75); margin-right: -8rpx; }
+button.binding-status { width: auto; margin: 0; padding: 14rpx 0 14rpx 8rpx; background: transparent; font-size: 23rpx; line-height: 1.5; font-weight: 400; }
+button.binding-status::after { border: 0; }
+.binding-confirmed { color: #53674d; }
+.binding-pending { color: #b94f2b; }
+.member-binding-details { background: #f4efe5; border-radius: 10rpx; padding: 10rpx 16rpx; margin: 8rpx 0; font-size: 24rpx; }
+.member-binding-details .member-claim + .member-claim { border-top: 1rpx solid #e2dacc; }
+
+/* 成员管理采用平铺列表，操作集中在行尾。 */
+.family-board { margin: 16rpx 0 0; border: 0; border-radius: 0; background: transparent; }
+.family-drop { margin: 0 0 24rpx; padding: 0; border: 0; background: transparent; min-height: 0; }
+.family-group-heading { padding: 14rpx 0; margin: 0; border-bottom: 1rpx solid #ded6c7; }
+.member-entry { position: relative; padding: 8rpx 0; }
+.member-inline { min-height: 80rpx; }
+.member-row-actions { display: flex; align-items: center; gap: 4rpx; margin-left: auto; flex-shrink: 0; }
+button.member-icon { position: relative; display: flex; align-items: center; justify-content: center; width: 60rpx; height: 68rpx; min-height: 0; padding: 0; margin: 0; background: transparent; color: #827461; }
+button.member-icon::after { border: 0; }
+.request-dot { position: absolute; width: 12rpx; height: 12rpx; background: #c34432; border: 3rpx solid #f8f5ee; border-radius: 50%; top: 9rpx; right: 8rpx; }
+.member-menu-anchor { position: relative; }
+.member-dropdown { position: absolute; z-index: 5; top: 62rpx; right: 0; width: 210rpx; padding: 8rpx; background: #fffdf7; border: 1rpx solid #ded6c7; border-radius: 12rpx; box-shadow: 0 8rpx 24rpx rgba(50,40,25,.12); }
+.member-dropdown button { width: 100%; margin: 0; padding: 20rpx 12rpx; background: transparent; font-size: 26rpx; color: #51483b; line-height: 1.4; }
+.member-dropdown button::after { border: 0; }
+button.add-group-button { width: 100%; margin: 8rpx 0 24rpx; padding: 18rpx; background: transparent; border: 1rpx dashed #c8bcaa; border-radius: 10rpx; color: #71604a; font-size: 26rpx; line-height: 1.4; }
+button.add-group-button::after { border: 0; }
+.member-dialog-mask { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 32rpx; background: rgba(35,33,27,.42); }
+.member-dialog { position: relative; width: 100%; box-sizing: border-box; padding: 28rpx; border-radius: 22rpx; background: #f8f5ee; }
+.member-dialog-scroll { max-height: 58vh; }
+.team-option { display: flex; align-items: center; padding: 24rpx 0; border-bottom: 1rpx solid #e2dacc; font-size: 30rpx; }
+.team-option radio { margin-left: auto; }
+.binding-person { padding: 20rpx 0; border-bottom: 1rpx solid #e2dacc; }
+.binding-person-heading,.visitor-row { display: flex; align-items: center; font-size: 30rpx; gap: 8rpx; }
+.visitor-row { padding: 18rpx 0; }
+.visitor-row button { margin-left: auto; }
+.invitation-profile { padding: 48rpx 12rpx; }
+.join-avatar { display: flex; flex-direction: column; align-items: center; gap: 16rpx; width: 200rpx; padding: 0; margin: 50rpx auto; background: transparent; font-size: 26rpx; color: #71604a; }
+.join-avatar::after { border: 0; }
+.join-avatar image,.join-avatar-empty { width: 120rpx; height: 120rpx; border-radius: 50%; }
+.join-avatar-empty { background: #e6e4d9; color: #787e66; line-height: 120rpx; font-size: 44rpx; }
+.invitation-profile > .helper-text { margin: 24rpx 0; }
+
+.member-dialog .detail-heading { justify-content: space-between; padding-right: 68rpx; min-height: 56rpx; margin-bottom: 20rpx; }
+
+.member-action-image { width: 38rpx; height: 38rpx; }
+button.member-dialog-close { position: absolute; top: 18rpx; right: 18rpx; display: flex; align-items: center; justify-content: center; width: 72rpx; height: 72rpx; margin: 0; padding: 0; background: transparent; border-radius: 50%; }
+button.member-dialog-close::after { border: 0; }
+.member-dialog-close image { width: 36rpx; height: 36rpx; }
+
+.invited-heading { display: flex; justify-content: space-between; align-items: center; margin-top: 28rpx; font-size: 28rpx; font-weight: 500; }
+button.invited-edit { display: flex; align-items: center; gap: 8rpx; width: auto; margin: 0; padding: 16rpx 4rpx 16rpx 16rpx; background: transparent; color: #71604a; font-size: 25rpx; line-height: 1.4; }
+.invited-edit::after { border: 0; }
+.invited-edit image { width: 30rpx; height: 30rpx; }
+.invited-selected { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.invited-chip { display: flex; align-items: center; max-width: 100%; padding: 10rpx 18rpx 10rpx 12rpx; border-radius: 10rpx; background: #eee8dc; font-size: 26rpx; }
+.team-option checkbox { margin-left: auto; }

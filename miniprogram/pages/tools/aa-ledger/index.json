@@ -1,4 +1,5 @@
 {
   "navigationBarTitleText": "AA账本",
-  "enablePullDownRefresh": true
+  "enablePullDownRefresh": true,
+  "usingComponents": { "ledger-members": "/components/ledger-members/index" }
 }

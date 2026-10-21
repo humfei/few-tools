@@ -82,7 +82,7 @@ function createHandler(db, cloud) {
           memberIndex: state && Number.isInteger(state.creatorIndex) ? state.creatorIndex : null,
           avatars: state && state.ledger ? await memberAvatars(db, { ...state, _id: ownerId }, [], cloud) : {} } };
       }
-      if (['viewMember', 'viewShare', 'claimOptions', 'requestClaim', 'renameSelf', 'renameGroup'].includes(event.action)) {
+      if (['enterInvitation', 'viewMember', 'viewShare', 'claimOptions', 'requestClaim', 'renameSelf', 'renameGroup'].includes(event.action)) {
         const memberAccess = event.action === 'viewMember' || (['renameSelf', 'renameGroup'].includes(event.action) && event.memberBook !== undefined);
         if (memberAccess && !/^(owner_[a-f0-9]{64}|book_[a-f0-9]{64}_[a-zA-Z0-9-]{8,80})$/.test(event.memberBook || '')) fail('NOT_FOUND', '账本不存在');
         if (!memberAccess && !/^[a-f0-9]{48}$/.test(event.token || '')) fail('SHARE', '结算单链接无效或已撤销');
@@ -94,6 +94,24 @@ function createHandler(db, cloud) {
         const identity = owns && Number.isInteger(state.creatorIndex) ? { status: 'confirmed', index: state.creatorIndex } : (state.claims || {})[owner];
         if (memberAccess) {
           if (!identity || identity.status !== 'confirmed') fail('CLAIM', '你已不在这本账本的成员中');
+          snapshot.ledger = state.ledger;
+          snapshot.createdAt = state.updatedAt;
+        }
+        if (event.action === 'enterInvitation') {
+          const profile = await readProfile(db, owner);
+          if (!profile.nickname || !profile.avatarFile) fail('PROFILE', '请先设置头像和昵称');
+          await db.runTransaction(async (tx) => {
+            const doc = tx.collection(COLLECTION).doc(snapshot.ownerId);
+            const latest = await read(doc);
+            if (!latest || latest.deleted || latest.shareToken !== event.token) fail('SHARE', '邀请已停止');
+            if (owns) return;
+            const visitors = latest.visitors || {};
+            if (!visitors[owner]) {
+              if (Object.keys(visitors).length >= 100) fail('CLAIM', '加入人数较多，请联系记账人');
+              visitors[owner] = { id: crypto.randomBytes(12).toString('hex'), joinedAt: Date.now() };
+              await doc.update({ data: { visitors } });
+            }
+          });
           snapshot.ledger = state.ledger;
           snapshot.createdAt = state.updatedAt;
         }
@@ -136,7 +154,7 @@ function createHandler(db, cloud) {
           });
           return { ok: true, data: result };
         }
-        if (event.action === 'viewShare' || event.action === 'viewMember') {
+        if (['enterInvitation', 'viewShare', 'viewMember'].includes(event.action)) {
           const confirmed = identity && identity.status === 'confirmed';
           const invited = confirmed && ((state.ledger.freeMembers || []).includes(identity.index) || (snapshot.ledger.freeMembers || []).includes(identity.index));
           const hideInvited = !owns && (!confirmed || invited);
@@ -172,25 +190,65 @@ function createHandler(db, cloud) {
         });
         return { ok: true, data: result };
       }
-      if (['bindings', 'reviewClaim'].includes(event.action)) {
+      if (['bindings', 'reviewClaim', 'bindVisitor'].includes(event.action)) {
         const result = await db.runTransaction(async (tx) => {
           const doc = tx.collection(COLLECTION).doc(ownerId);
           const state = await read(doc);
-          if (!state || !state.ledger) fail('NOT_FOUND', '账本不存在');
+          if (!state || !state.ledger || state.deleted) fail('NOT_FOUND', '账本不存在');
           const claims = state.claims || {};
+          let confirmedUser;
+          if (event.action === 'bindVisitor') {
+            const visitor = Object.entries(state.visitors || {}).find(([, item]) => item.id === event.visitorId);
+            if (!visitor) fail('CLAIM', '游客已离开或不存在');
+            if (!Number.isInteger(event.index) || event.index < 0 || event.index >= state.ledger.members.length || event.index === state.creatorIndex) fail('CLAIM', '请选择可绑定的成员');
+            if (claims[visitor[0]] && claims[visitor[0]].status === 'confirmed') fail('CLAIM', '这位游客已绑定其他成员');
+            if (Object.values(claims).some((item) => item.index === event.index && item.status === 'confirmed')) fail('CLAIM', '成员已绑定，请先解除原关联');
+            confirmedUser = visitor[0];
+            claims[confirmedUser] = { id: crypto.randomBytes(12).toString('hex'), index: event.index, status: 'confirmed', code: '' };
+          }
           if (event.action === 'reviewClaim') {
-            const entry = Object.values(claims).find((item) => item.id === event.claimId);
-            if (!entry || !['confirm', 'reject', 'revoke'].includes(event.decision)) fail('CLAIM', '申请已失效，请刷新');
+            const pair = Object.entries(claims).find(([, item]) => item.id === event.claimId);
+            const entry = pair && pair[1];
+            if (!entry || !['confirm', 'reject', 'revoke'].includes(event.decision)) fail('CLAIM', '申请已失效，请重新打开');
             if (event.decision === 'confirm') {
               if (entry.index === state.creatorIndex) fail('CLAIM', '这位成员是记账人');
-              if (entry.status !== 'pending' && entry.status !== 'confirmed') fail('CLAIM', '申请已失效，请刷新');
+              if (entry.status !== 'pending' && entry.status !== 'confirmed') fail('CLAIM', '申请已失效，请重新打开');
               if (Object.values(claims).some((item) => item.id !== entry.id && item.index === entry.index && item.status === 'confirmed')) fail('CLAIM', '这位成员已关联其他账号，请先解除原关联');
+              if (entry.status === 'pending') confirmedUser = pair[0];
               entry.status = 'confirmed';
             } else entry.status = 'rejected';
-            await doc.update({ data: { claims } });
           }
-          return { claims: Object.values(claims).filter((item) => item.status !== 'rejected').map((item) => ({ id: item.id, name: state.ledger.members[item.index], status: item.status, code: item.code })) };
+          let next = state;
+          if (confirmedUser) {
+            const profile = await readProfile(tx, confirmedUser);
+            if (event.action === 'bindVisitor' && (!profile.nickname || !profile.avatarFile)) fail('PROFILE', '请让游客先设置头像和昵称');
+            if (profile.nickname) {
+              const index = claims[confirmedUser].index;
+              const members = state.ledger.members.slice();
+              // 同名用户保留昵称主体，追加简短序号满足账本成员唯一性。
+              let name = profile.nickname;
+              for (let n = 2; members.some((item, i) => i !== index && item === name); n += 1) name = profile.nickname.slice(0, 12 - String(n).length) + n;
+              members[index] = name;
+              next = { ...state, ledger: cleanLedger({ ...state.ledger, members }), revision: state.revision + 1, updatedAt: Date.now(), requestId: '', digest: '' };
+            }
+          }
+          if (event.action !== 'bindings') {
+            const catalogDoc = ledgerId !== 'legacy' ? tx.collection(COLLECTION).doc(catalogId) : null;
+            const catalog = catalogDoc ? await read(catalogDoc) : null;
+            next = { ...next, claims };
+            delete next._id;
+            await doc.set({ data: next });
+            if (catalogDoc) await catalogDoc.set({ data: { books: [...(catalog && catalog.books || []).filter((item) => item.id !== ledgerId), bookSummary(ledgerId, next)] } });
+          }
+          return { claims: Object.entries(claims).filter(([, item]) => item.status !== 'rejected').map(([user, item]) => ({ id: item.id, index: item.index, name: next.ledger.members[item.index], status: item.status, code: item.code, user })),
+            visitors: Object.entries(state.visitors || {}).filter(([user]) => !claims[user] || claims[user].status !== 'confirmed').map(([user, item]) => ({ ...item, user })) };
         });
+        // 仅记账人可访问游客资料；对前端只暴露随机标识，不暴露账号标识。
+        await Promise.all([...result.claims, ...result.visitors].map(async (item) => {
+          const profile = await profileView(await readProfile(db, item.user), cloud);
+          delete item.user;
+          Object.assign(item, profile);
+        }));
         return { ok: true, data: result };
       }
       const writing = event.action === 'save' || event.action === 'delete';
@@ -236,7 +294,7 @@ function createHandler(db, cloud) {
           if (state.revision) await doc.update({ data: { shareToken: '' } });
           return { shareToken: '' };
         }
-        if (!state.ledger || !state.ledger.expenses.length) fail('EMPTY', '请先记录支出再分享结算单');
+        if (!state.ledger) fail('EMPTY', '请先创建账本再邀请成员');
         if (state.shareToken && state.shareRevision === state.revision) return { shareToken: state.shareToken };
         const token = crypto.randomBytes(24).toString('hex');
         await tx.collection(COLLECTION).doc(`share_${hash(token)}`).set({ data: { ownerId, ledger: state.ledger, createdAt: Date.now() } });
@@ -245,7 +303,7 @@ function createHandler(db, cloud) {
       });
       return { ok: true, data: result };
     } catch (error) {
-      const known = ['AUTH', 'INVALID', 'CONFLICT', 'SHARE', 'EMPTY', 'ACTION', 'NOT_FOUND', 'CLAIM'].includes(error.code);
+      const known = ['AUTH', 'INVALID', 'CONFLICT', 'SHARE', 'EMPTY', 'ACTION', 'NOT_FOUND', 'CLAIM', 'PROFILE'].includes(error.code);
       if (!known) console.error('AA cloud operation failed', error.code || error.errCode || 'UNKNOWN');
       return { ok: false, code: known ? error.code : 'SERVER', message: known ? error.message : '暂时无法打开账本，请稍后重试' };
     }
