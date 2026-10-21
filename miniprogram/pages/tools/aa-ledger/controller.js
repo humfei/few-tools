@@ -97,7 +97,6 @@ module.exports = (wx, settlementPage = false) => ({
   },
   onShow() {
     if (this.skipFirstShow) { this.skipFirstShow = false; return; }
-    if (this.refreshAfterProfile) { this.refreshAfterProfile = false; return this.onRetry(); }
     if (this.data.listMode) return this.loadBooks();
     if (!this.data.managementPage) return this.refreshPendingClaims();
   },
@@ -597,7 +596,6 @@ module.exports = (wx, settlementPage = false) => ({
   },
   onDraftNameDone() { if (this.data.draftMode === 'family') this.refreshGroups(); },
   onCreatorSelect(event) { if (!this.data.ready) this.setData({ creatorIndex: Number(event.detail.value) }); },
-  onProfileSettings() { this.refreshAfterProfile = true; wx.navigateTo({ url: '/pages/settings/index' }); },
   onRemoveDraftMember(event) {
     if (this.data.readOnly || this.data.busy) return;
     const index = Number(event.currentTarget.dataset.index);
