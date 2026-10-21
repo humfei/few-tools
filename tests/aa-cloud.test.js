@@ -900,7 +900,7 @@ test('新建组内添加校验姓名，连续添加保留唯一的我，切换�
   const p = page({ showToast() {} }, async () => {});
   p.setData({ profile: { nickname: '小林', avatar: 'avatar' } });
   p.onDraftMode({ detail: { value: 'family' } });
-  assert.equal(p.data.familyGroups.length, 2);
+  assert.equal(p.data.familyGroups.length, 1);
   const family = p.data.familyGroups[0].name;
   p.onNewMemberOpen({ currentTarget: { dataset: { family } } });
   assert.equal(p.data.newMemberName, '小林');
@@ -961,4 +961,29 @@ test('创建前补选自己，空组不进入账本且创建成功提供邀请�
   await p.onCreatorConfirm();
   assert.deepEqual(saved.familyNames, ['山队', '山队']);
   assert.equal(p.data.createdInvite, true);
+});
+
+
+test('新建默认加入自己，组内输入与负责人点选，空白行不进入账本', () => {
+  const p = page({ showToast() {} }, async () => {});
+  p.setData({ profile: { nickname: '小林' } });
+  p.initializeNewMembers();
+  p.initializeNewMembers();
+  p.onDraftMode({ detail: { value: 'family' } });
+  assert.equal(p.data.familyDraft.length, 1);
+  assert.equal(p.data.familyDraft[0].name, '小林');
+  assert.equal(p.data.creatorIndex, 0);
+  const family = p.data.familyDraft[0].family;
+  p.onInlineMemberAdd({ currentTarget: { dataset: { family } } });
+  p.onInlineMemberName({ currentTarget: { dataset: { index: 1 } }, detail: { value: ' 小陈 ' } });
+  p.onRepresentative({ detail: { value: '1' } });
+  p.onInlineMemberNext({ currentTarget: { dataset: { index: 1 } } });
+  assert.equal(p.data.familyDraft.length, 3);
+  assert.equal(p.cleanNewMembers(), true);
+  assert.deepEqual(p.data.familyDraft.map(item => item.name), ['小林', '小陈']);
+  assert.equal(p.data.familyDraft[1].representative, true);
+  assert.equal(p.data.creatorIndex, 0);
+  p.onInlineMemberName({ currentTarget: { dataset: { index: 1 } }, detail: { value: '小林' } });
+  assert.equal(p.cleanNewMembers(), false);
+  assert.match(p.data.error, /重复/);
 });

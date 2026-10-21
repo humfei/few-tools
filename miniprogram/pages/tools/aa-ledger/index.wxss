@@ -325,3 +325,9 @@ button.new-add-member { width: 100%; text-align: left; margin: 0; padding: 22rpx
 .new-suggestion-heading,.created-invite { display: flex; align-items: center; justify-content: space-between; margin: 20rpx 0; font-size: 25rpx; color: #71604a; }
 .new-suggestions { display: flex; flex-wrap: wrap; gap: 12rpx; }
 .new-suggestions button { width: auto; margin: 0; padding: 12rpx 18rpx; background: #eee8dc; border-radius: 10rpx; color: #71604a; font-size: 26rpx; }
+
+.new-member-input { flex: 1; min-width: 0; height: 72rpx; font-size: 28rpx; border-bottom: 1rpx solid #d9d0c0; }
+.new-leader-option { display: flex; align-items: center; flex-shrink: 0; font-size: 21rpx; color: #82776a; gap: 0; }
+.new-leader-option radio { transform: scale(.7); margin-right: -8rpx; }
+.new-member-row .member-icon { width: 48rpx; }
+.new-member-row .member-avatar { margin-right: 0; }

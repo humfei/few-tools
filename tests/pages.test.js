@@ -23,17 +23,17 @@ test('家庭批量点选分配保留受邀身份，取消不保存，只读不�
   page.onAddFamily();
   page.onAssignFamily(family('不存在'));
   assert.equal(page.data.selectedCount, 2);
-  page.onAssignFamily(family('晴川组'));
+  page.onAssignFamily(family('熊猫队'));
   assert.equal(page.data.selectedCount, 0);
   page.onCreatorSelect({ detail: { value: '0' } }); await page.onCreate();
-  assert.deepEqual(stored.familyNames, ['青松组', '晴川组', '晴川组']);
+  assert.deepEqual(stored.familyNames, ['小鹿队', '熊猫队', '熊猫队']);
   assert.deepEqual(stored.freeMembers, [2]);
   page.onConfigure();
   page.onSelectFamilyMember(member(0));
-  page.onAssignFamily(family('晴川组'));
+  page.onAssignFamily(family('熊猫队'));
   page.onCancelConfiguration();
   page.onConfigure();
-  assert.equal(page.data.familyDraft[0].family, '青松组');
+  assert.equal(page.data.familyDraft[0].family, '小鹿队');
   page.onSelectFamilyMember(member(0));
   page.onSelectFamilyMember(member(0));
   assert.equal(page.data.selectedCount, 0);
@@ -42,8 +42,8 @@ test('家庭批量点选分配保留受邀身份，取消不保存，只读不�
   assert.equal(page.data.selectedCount, 0);
   page.setData({ readOnly: true });
   page.onSelectFamilyMember(member(0));
-  page.onAssignFamily(family('晴川组'));
-  assert.equal(page.data.familyDraft[0].family, '青松组');
+  page.onAssignFamily(family('熊猫队'));
+  assert.equal(page.data.familyDraft[0].family, '小鹿队');
   assert.equal(page.data.selectedCount, 0);
 });
 
@@ -153,7 +153,7 @@ test('已有AA账本切换家庭结算可取消，保存失败保留原模式，
   assert.equal(page.data.settlementMode, 'personal');
   page.onConfigure();
   page.onDraftMode({ detail: { value: 'family' } });
-  assert.equal(page.data.familyDraft[0].family, '青松组');
+  assert.equal(page.data.familyDraft[0].family, '小鹿队');
   ['甲家', '甲家', '丙家'].forEach((value, index) => page.onFamilyInput({ currentTarget: { dataset: { index } }, detail: { value } }));
   fail = true;
   await page.onSaveConfiguration();

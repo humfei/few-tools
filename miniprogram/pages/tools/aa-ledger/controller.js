@@ -11,6 +11,7 @@ module.exports = (wx, settlementPage = false) => ({
   ...newBookMethods(wx),
   data: {
     profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true, invitationProfile: false,
+    inlineFocus: -1,
     newMemberPanel: false, newMemberIndex: -1, newMemberName: '', newMemberFamily: '', newMemberMe: false, newMemberError: '', newGroupPanel: false, newGroupName: '', newGroupOriginal: '', newGroupError: '', groupSuggestions: [], suggestionRound: 0, creatorPanel: false, createdInvite: false,
     invitedPanel: false, invitedChoices: [],
     memberMenu: -1, teamPanel: false, teamChoice: '', bindingMember: -1, visitors: [],
@@ -47,6 +48,7 @@ module.exports = (wx, settlementPage = false) => ({
         this.revision = this.revision || 0;
         this.setData({ cloudReady: true });
         await this.loadProfile();
+        this.initializeNewMembers();
         return;
       }
       if (shared) {

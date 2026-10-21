@@ -3,10 +3,46 @@ const { buildGroups, nextGroupName, GROUP_STYLES } = require('../../../utils/fam
 module.exports = (wx) => ({
   ensureNewGroups() {
     if (this.data.familyGroups.length) return;
-    const names = [nextGroupName([], 0), nextGroupName([], 1)];
+    const names = [nextGroupName([], 0)];
     const draft = this.data.familyDraft.map(item => ({ ...item, family: item.family || names[0] }));
     this.setData({ familyDraft: draft, familyGroups: buildGroups(draft, names) });
     this.refreshGroups();
+  },
+  initializeNewMembers() {
+    if (this.data.familyDraft.length) return;
+    this.setData({ familyDraft: [{ name: this.data.profile.nickname || '我', family: nextGroupName([]), free: false, representative: true }], creatorIndex: 0 });
+    this.ensureNewGroups();
+  },
+  onInlineMemberAdd(event) {
+    if (this.data.ready || this.data.busy) return;
+    if (this.data.familyDraft.length >= 20) { wx.showToast({ title: '最多添加 20 人', icon: 'none' }); return; }
+    const family = event.currentTarget.dataset.family || this.data.familyGroups[0]?.name || nextGroupName([]);
+    const index = this.data.familyDraft.length;
+    this.setData({ familyDraft: [...this.data.familyDraft, { name: '', family, free: false, representative: !this.data.familyDraft.some(item => item.family === family) }], inlineFocus: index });
+    this.refreshGroups();
+  },
+  onInlineMemberName(event) {
+    const index = Number(event.currentTarget.dataset.index);
+    const draft = this.data.familyDraft.map((item, i) => i === index ? { ...item, name: event.detail.value } : item);
+    this.setData({ familyDraft: draft, familyGroups: buildGroups(draft, this.data.familyGroups.map(group => group.name)), error: '' });
+  },
+  onInlineMemberNext(event) {
+    const index = Number(event.currentTarget.dataset.index);
+    const member = this.data.familyDraft[index];
+    if (!member || !member.name.trim()) return;
+    this.onInlineMemberAdd({ currentTarget: { dataset: { family: member.family } } });
+  },
+  onInlineMemberBlur() { this.setData({ inlineFocus: -1 }); },
+  cleanNewMembers() {
+    const kept = this.data.familyDraft.map((item, index) => ({ ...item, name: item.name.trim(), original: index })).filter(item => item.name);
+    if (!kept.length) { this.setData({ error: '请先填写成员姓名' }); return false; }
+    const names = kept.map(item => item.name);
+    if (new Set(names).size !== names.length) { this.setData({ error: '成员姓名重复，请加个称呼区分' }); return false; }
+    const creatorIndex = kept.findIndex(item => item.original === this.data.creatorIndex);
+    const draft = kept.map(({ original, ...item }) => item);
+    this.setData({ familyDraft: draft, creatorIndex });
+    this.refreshGroups();
+    return true;
   },
   onNewMemberOpen(event) {
     if (this.data.ready || this.data.busy) return;
@@ -37,10 +73,9 @@ module.exports = (wx) => ({
     const index = Number(event.currentTarget.dataset.index);
     const member = this.data.familyDraft[index];
     if (!member) return;
-    const actions = this.data.draftMode === 'family' ? ['修改姓名', '设为负责人', '移到其他组', '移除成员'] : ['修改姓名', '移除成员'];
+    const actions = this.data.draftMode === 'family' ? ['设为我', '移到其他组', '移除成员'] : ['设为我', '移除成员'];
     wx.showActionSheet({ itemList: actions, success: ({ tapIndex }) => {
-      if (actions[tapIndex] === '修改姓名') this.setData({ newMemberPanel: true, newMemberIndex: index, newMemberFamily: member.family, newMemberName: member.name, newMemberMe: this.data.creatorIndex === index, newMemberError: '' });
-      if (actions[tapIndex] === '设为负责人') this.onRepresentative({ detail: { value: index } });
+      if (actions[tapIndex] === '设为我') this.setData({ creatorIndex: index });
       if (actions[tapIndex] === '移到其他组') { this.setData({ memberMenu: index }); this.onMemberTeamOpen(); }
       if (actions[tapIndex] === '移除成员') wx.showModal({ title: '移除成员', content: `移除「${member.name}」？`, success: result => { if (result.confirm) this.onRemoveDraftMember({ currentTarget: { dataset: { index } } }); } });
     } });
@@ -52,9 +87,9 @@ module.exports = (wx) => ({
   onNewGroupSuggestions() {
     const round = this.data.suggestionRound;
     const existing = this.data.familyGroups.map(group => group.name);
-    const suggestions = GROUP_STYLES.map((style, i) => {
+    const suggestions = GROUP_STYLES.flatMap(style => {
       const available = style.names.filter(name => !existing.includes(name));
-      return available.length ? available[(round + i) % available.length] : nextGroupName(existing, i);
+      return Array.from({ length: Math.min(3, available.length) }, (_, i) => available[(round * 3 + i) % available.length]);
     });
     this.setData({ groupSuggestions: suggestions, suggestionRound: round + 1 });
   },
@@ -83,7 +118,7 @@ module.exports = (wx) => ({
   },
   onNewBookSubmit() {
     if (this.data.busy) return;
-    if (!this.data.familyDraft.length) { this.setData({ error: '请先添加成员' }); return; }
+    if (!this.cleanNewMembers()) return;
     if (this.data.creatorIndex < 0) { this.setData({ creatorPanel: true }); return; }
     return this.onCreate();
   },
