@@ -10,13 +10,13 @@ module.exports = (wx, settlementPage = false) => ({
   ...profileMethods(wx),
   ...newBookMethods(wx),
   data: {
-    profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true, invitationProfile: false, privacyReady: false, privacyChecking: false, profileDiagnostic: '',
+    profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true, invitationProfile: false, joining: false, privacyReady: false, privacyChecking: false, profileDiagnostic: '',
     inlineFocus: -1,
     newMemberPanel: false, newMemberIndex: -1, newMemberName: '', newMemberFamily: '', newMemberMe: false, newMemberError: '', newGroupPanel: false, newGroupName: '', newGroupOriginal: '', newGroupError: '', groupSuggestions: [], suggestionRound: 0, creatorPanel: false, createdInvite: false,
     invitedPanel: false, invitedChoices: [],
-    memberMenu: -1, teamPanel: false, teamChoice: '', bindingMember: -1, visitors: [],
-    settlementPage, listMode: false, memberView: false, books: [], identity: {}, hideInvited: true, claimPanel: false, claimChoices: [], claimIndex: -1, bindingsPanel: false, bindings: [],
-    identityPanel: false, ready: false, blocked: false, error: '', titleInput: '', namesInput: '',
+    memberMenu: -1, teamPanel: false, teamChoice: '', bindingMember: -1, visitors: [], removingVisitor: null, preventVisitorRejoin: false,
+    settlementPage, managementPage: false, invitationPanel: false, pendingClaims: 0, listMode: false, memberView: false, books: [], identity: {}, hideInvited: true, claimPanel: false, claimChoices: [], claimIndex: -1, bindingsPanel: false, bindings: [],
+    identityPanel: false, ready: false, blocked: false, invitationUnavailable: false, invitationMessage: '', error: '', titleInput: '', namesInput: '',
     title: '', members: [], expenses: [], rows: [], transfers: [], total: '0.00',
     tab: settlementPage ? 'settlement' : 'expenses', editing: false, editId: '', note: '', amount: '', payer: -1, participants: [], choices: [], paymentDate: '', paymentTime: '',
     settlementMode: 'personal', draftMode: 'personal', familyDraft: [], configuring: false, freeNames: [], freeNamesText: '',
@@ -30,11 +30,11 @@ module.exports = (wx, settlementPage = false) => ({
     if (firstLoad) this.skipFirstShow = true;
     this.options = options;
     if (firstLoad && ((options.share && !options.invite) || options.tab === 'settlement')) this.setData({ tab: 'settlement' });
-    if (wx.setNavigationBarTitle) wx.setNavigationBarTitle({ title: options.id || options.member || options.share ? '账本明细' : options.new ? '新建账本' : 'AA账本' });
+    if (wx.setNavigationBarTitle) wx.setNavigationBarTitle({ title: options.manage === '1' && options.id ? '成员管理' : options.id || options.member || options.share ? '账本明细' : options.new ? '新建账本' : 'AA账本' });
     // 旧版本地账本已停用，仅清理这一项，不读取或迁移到云端。
     try { wx.removeStorageSync(STORAGE_KEY); } catch (error) { /* 清理失败下次重试，不影响云端使用。 */ }
     const shared = Object.prototype.hasOwnProperty.call(options, 'share') || Object.prototype.hasOwnProperty.call(options, 'member');
-    this.setData({ loading: true, blocked: false, error: '', cloudReady: false, readOnly: shared, memberView: Object.prototype.hasOwnProperty.call(options, 'member'), detail: null, identityPanel: false });
+    this.setData({ managementPage: options.manage === '1' && !!options.id && !shared, invitationPanel: false, invitationUnavailable: false, invitationMessage: '', loading: true, blocked: false, error: '', cloudReady: false, readOnly: shared, memberView: Object.prototype.hasOwnProperty.call(options, 'member'), detail: null, identityPanel: false });
     if (wx.hideShareMenu) wx.hideShareMenu();
     try {
       if (!shared && !options.id && !options.new) {
@@ -53,6 +53,7 @@ module.exports = (wx, settlementPage = false) => ({
       }
       if (shared) {
         if (options.invite && options.share) {
+          await this.cloudRequest('claimOptions', { token: options.share });
           const profile = await this.cloudRequest('getProfile');
           this.setData({ profile, nicknameInput: profile.nickname || '' });
           if (!profile.nickname || !profile.avatar) {
@@ -60,14 +61,13 @@ module.exports = (wx, settlementPage = false) => ({
             await this.ensureProfilePrivacy();
             return;
           }
-          this.setData({ invitationProfile: false });
         }
         const snapshot = options.member ? await this.cloudRequest('viewMember', { memberBook: options.member }) : await this.cloudRequest(options.invite ? 'enterInvitation' : 'viewShare', { token: options.share });
         this.setData({ identity: snapshot.identity || {}, hideInvited: snapshot.hideInvited !== false, memberAvatars: snapshot.avatars || {}, memberIndex: Number.isInteger(snapshot.memberIndex) ? snapshot.memberIndex : null, averageCents: Number.isInteger(snapshot.averageCents) ? snapshot.averageCents : null });
         this.ledger = restoreLedger(snapshot.ledger);
         this.render();
         const fields = paymentFields(snapshot.createdAt);
-        this.setData({ shareToken: options.share || '', snapshotTime: `${fields.paymentDate} ${fields.paymentTime}` });
+        this.setData({ invitationProfile: false, shareToken: options.share || '', snapshotTime: `${fields.paymentDate} ${fields.paymentTime}` });
         return;
       }
       this.ledgerId = options.id || 'legacy';
@@ -79,9 +79,12 @@ module.exports = (wx, settlementPage = false) => ({
       if (this.ledger) this.render();
       else this.setData({ ready: false });
       this.setData({ cloudReady: true, shareToken: state.shareToken || '', shareReady: false, conflict: false, editing: false, configuring: false });
+      if (this.ledger && this.data.managementPage) this.onConfigure();
+      else if (this.ledger) this.refreshPendingClaims();
 
     } catch (error) {
-      this.setData({ blocked: true, error: error.message || '账本读取失败，原记录未被覆盖' });
+      const invitationUnavailable = shared && ['SHARE', 'CLAIM', 'NOT_FOUND'].includes(error.code);
+      this.setData({ blocked: true, invitationUnavailable, invitationMessage: invitationUnavailable ? (error.code === 'CLAIM' ? error.message : '邀请已失效，请联系记账人重新邀请') : '', ...(invitationUnavailable ? { ready: false, invitationProfile: false } : {}), error: error.message || '账本读取失败，原记录未被覆盖' });
     } finally { this.setData({ loading: false }); }
   },
   async loadBooks() {
@@ -96,6 +99,7 @@ module.exports = (wx, settlementPage = false) => ({
     if (this.skipFirstShow) { this.skipFirstShow = false; return; }
     if (this.refreshAfterProfile) { this.refreshAfterProfile = false; return this.onRetry(); }
     if (this.data.listMode) return this.loadBooks();
+    if (!this.data.managementPage) return this.refreshPendingClaims();
   },
   async onPullDownRefresh() {
     try {
@@ -111,6 +115,20 @@ module.exports = (wx, settlementPage = false) => ({
     const book = this.data.books.find((item) => item.id === event.currentTarget.dataset.id);
     if (!book) return;
     wx.navigateTo({ url: `/pages/tools/aa-ledger/index?${book.joined ? 'member' : 'id'}=${encodeURIComponent(book.id)}` });
+  },
+  onManageBook(event) {
+    const book = this.data.books.find((item) => item.id === event.currentTarget.dataset.id);
+    if (!book || book.joined || this.data.busy) return;
+    wx.navigateTo({ url: `/pages/tools/aa-ledger/index?id=${encodeURIComponent(book.id)}&manage=1` });
+  },
+  async refreshPendingClaims() {
+    if (!this.ledger || this.data.readOnly || this.data.managementPage) return;
+    const ledgerId = this.ledgerId;
+    try {
+      const result = await this.cloudRequest('bindings', { ledgerId });
+      if (this.ledgerId !== ledgerId || this.data.invitationPanel || this.data.busy) return;
+      this.setData({ pendingClaims: (result.claims || []).filter(item => item.status === 'pending').length });
+    } catch (error) { /* 徽标更新失败不阻断账本查看；打开邀请时可以重试。 */ }
   },
   onDeleteBook(event) {
     if (this.data.busy || this.data.readOnly || !this.data.listMode) return;
@@ -257,7 +275,7 @@ module.exports = (wx, settlementPage = false) => ({
         try {
           const response = await this.cloudRequest('reviewClaim', { ledgerId: this.ledgerId, claimId: id, decision });
           this.setData({ bindings: response.claims, visitors: response.visitors || [], bindingMember: -1 });
-          if (this.data.configuring) await this.reloadManagedMembers();
+          if (this.data.configuring || this.data.invitationPanel) await this.reloadManagedMembers();
           else this.refreshMemberBindings();
         } catch (error) { this.setData({ error: error.message, bindingsPanel: false }); }
         finally { this.setData({ busy: false }); }
@@ -400,25 +418,30 @@ module.exports = (wx, settlementPage = false) => ({
   async onMembersOpen() {
     if (!this.data.ready || !this.ledger || this.data.loading || this.data.busy || this.data.readOnly || this.data.editing || this.data.configuring) return;
     this.onConfigure();
-    this.setData({ bindings: [], shareReady: false });
+    this.setData({ configuring: false, invitationPanel: true, bindings: [], shareReady: false });
     await this.onBindingsOpen();
-    if (this.data.configuring && !this.data.error) await this.onPrepareShare();
+    if (this.data.invitationPanel && !this.data.error) await this.onPrepareShare();
   },
   memberDraftKey() {
     return JSON.stringify({ mode: this.data.draftMode, members: this.data.familyDraft.map(({ name, family, free, representative }) => ({ name, family, free, representative })) });
   },
   refreshMemberBindings() {
-    this.setData({ memberBindings: this.ledger.members.map((name, index) => ({
+    this.setData({ pendingClaims: this.data.bindings.filter(item => item.status === 'pending').length, memberBindings: this.ledger.members.map((name, index) => ({
       own: index === this.data.memberIndex,
+      confirmed: this.data.bindings.some((claim) => claim.name === name && claim.status === 'confirmed'),
       pending: this.data.bindings.some((claim) => claim.name === name && claim.status === 'pending'),
       claims: this.data.bindings.filter((claim) => claim.name === name),
     })) });
   },
   async onInvitationContinue(event) {
+    if (this.data.joining || this.data.profileSaving || this.data.loading) return;
     if (event && event.detail && event.detail.value && typeof event.detail.value.nickname === 'string') this.setData({ nicknameInput: event.detail.value.nickname });
     if (!this.data.avatarDraft && !this.data.profile.avatar) { this.setData({ profileError: '请选择头像' }); return; }
-    await profileMethods(wx).onProfileSave.call(this);
-    if (!this.data.profileError && this.data.profile.nickname && this.data.profile.avatar) return this.onRetry();
+    this.setData({ joining: true });
+    try {
+      await profileMethods(wx).onProfileSave.call(this);
+      if (!this.data.profileError && this.data.profile.nickname && this.data.profile.avatar) await this.onRetry();
+    } finally { this.setData({ joining: false }); }
   },
   onMemberEdit(event) {
     const index = Number(event.currentTarget.dataset.index);
@@ -455,6 +478,27 @@ module.exports = (wx, settlementPage = false) => ({
     this.setData({ memberAvatars: state.avatars || {}, memberIndex: state.memberIndex, shareReady: false });
     this.render();
     this.onConfigure(true);
+    if (this.data.invitationPanel) this.setData({ configuring: false });
+  },
+  onRemoveVisitor(event) {
+    if (this.data.busy || this.data.readOnly) return;
+    const visitor = this.data.visitors.find(item => item.id === event.currentTarget.dataset.id);
+    if (visitor) this.setData({ removingVisitor: { id: visitor.id, nickname: visitor.nickname || '游客' }, preventVisitorRejoin: false });
+  },
+  onVisitorRejoinOption(event) {
+    if (!this.data.busy) this.setData({ preventVisitorRejoin: event.detail.value.includes('block') });
+  },
+  onRemoveVisitorClose() { if (!this.data.busy) this.setData({ removingVisitor: null, preventVisitorRejoin: false }); },
+  async onRemoveVisitorConfirm() {
+    const visitor = this.data.removingVisitor;
+    if (!visitor || this.data.busy || this.data.readOnly) return;
+    this.setData({ busy: true, error: '' });
+    try {
+      const response = await this.cloudRequest('removeVisitor', { ledgerId: this.ledgerId, visitorId: visitor.id, preventRejoin: this.data.preventVisitorRejoin });
+      this.setData({ bindings: response.claims, visitors: response.visitors || [], removingVisitor: null, preventVisitorRejoin: false });
+      this.refreshMemberBindings();
+    } catch (error) { this.setData({ error: error.message }); }
+    finally { this.setData({ busy: false }); }
   },
   onBindVisitor(event) {
     if (this.data.busy) return;
@@ -481,6 +525,7 @@ module.exports = (wx, settlementPage = false) => ({
     if (action === 'review') return this.onReviewClaim({ currentTarget: { dataset: { id, decision } } });
     if (action === 'revoke') return this.onRevokeShare();
     if (action === 'close') {
+      if (this.data.invitationPanel) { this.setData({ invitationPanel: false, bindingMember: -1, error: '' }); return; }
       if (this.memberDraftOriginal !== this.memberDraftKey()) {
         wx.showModal({ title: '放弃修改？', content: '成员设置尚未保存。', success: (result) => { if (result.confirm) this.onCancelConfiguration(); } });
       } else this.onCancelConfiguration();
@@ -629,10 +674,13 @@ module.exports = (wx, settlementPage = false) => ({
       let configured = configureSettlement(base, this.data.draftMode, names);
       if (this.data.draftMode === 'family') configured = configureRepresentatives(configured, this.data.familyDraft.map((item, index) => item.representative ? index : -1).filter((index) => index >= 0));
       const next = configureFreeMembers(configured, this.data.familyDraft.map((item, index) => item.free ? index : -1).filter((index) => index >= 0));
-      if (await this.commit(next)) this.setData({ configuring: false });
+      if (await this.commit(next)) {
+        this.setData({ configuring: false });
+        if (this.data.managementPage && wx.navigateBack) wx.navigateBack();
+      }
     } catch (error) { this.setData({ error: error.message }); }
   },
-  onCancelConfiguration() { this.onClearFamilySelection(); this.setData({ configuring: false, memberMenu: -1, bindingMember: -1, teamPanel: false, invitedPanel: false, error: '' }); },
+  onCancelConfiguration() { if (this.data.managementPage) { wx.navigateBack(); return; } this.onClearFamilySelection(); this.setData({ configuring: false, memberMenu: -1, bindingMember: -1, teamPanel: false, invitedPanel: false, error: '' }); },
   onTab(event) {
     const tab = event.currentTarget.dataset.tab;
     if (this.data.busy || this.data.editing || this.data.configuring || !['expenses', 'settlement'].includes(tab)) return;

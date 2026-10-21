@@ -1,6 +1,6 @@
-<view class="mask" catchtouchmove="preventMove">
-  <view class="panel">
-    <view class="heading"><text>成员管理</text><button data-action="close" bindtap="onAction" disabled="{{busy}}" aria-label="关闭成员管理">×</button></view>
+<view class="mask" data-action="close" bindtap="onAction" catchtouchmove="preventMove">
+  <view class="panel" catchtap="preventMove">
+    <view class="heading"><text>邀请与绑定</text><button data-action="close" bindtap="onAction" disabled="{{busy}}" aria-label="关闭邀请与绑定"><image class="close-icon" src="/assets/icons/close.svg" /></button></view>
     <scroll-view class="content" scroll-y>
       <view wx:if="{{error}}" class="error">{{error}}</view>
         <view class="invite">

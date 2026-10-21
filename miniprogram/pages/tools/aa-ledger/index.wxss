@@ -276,12 +276,7 @@ button.add-group-button::after { border: 0; }
 .binding-person-heading,.visitor-row { display: flex; align-items: center; font-size: 30rpx; gap: 8rpx; }
 .visitor-row { padding: 18rpx 0; }
 .visitor-row button { margin-left: auto; }
-.invitation-profile { padding: 48rpx 12rpx; }
-.join-avatar { display: flex; flex-direction: column; align-items: center; gap: 16rpx; width: 200rpx; padding: 0; margin: 50rpx auto; background: transparent; font-size: 26rpx; color: #71604a; }
-.join-avatar::after { border: 0; }
-.join-avatar image,.join-avatar-empty { width: 120rpx; height: 120rpx; border-radius: 50%; }
-.join-avatar-empty { background: #e6e4d9; color: #787e66; line-height: 120rpx; font-size: 44rpx; }
-.invitation-profile > .helper-text { margin: 24rpx 0; }
+
 
 .member-dialog .detail-heading { justify-content: space-between; padding-right: 68rpx; min-height: 56rpx; margin-bottom: 20rpx; }
 
@@ -340,3 +335,61 @@ button.new-add-member { width: 100%; text-align: left; margin: 0; padding: 22rpx
 
 .join-permission { padding: 32rpx 0; font-size: 28rpx; color: #71604a; line-height: 1.8; }
 .join-permission .wide { margin-top: 24rpx; }
+
+.book-footer { display: flex; align-items: center; justify-content: space-between; }
+button.book-manage { width: auto; margin: 16rpx 0 0; padding: 10rpx 20rpx; font-size: 25rpx; color: #80674f; background: #eee8dd; line-height: 1.6; border-radius: 10rpx; }
+.overview-icon { position: relative; }
+.invitation-badge { position: absolute; top: 0; right: 0; min-width: 28rpx; line-height: 28rpx; padding: 0 6rpx; background: #bb4e32; color: #fff; border-radius: 18rpx; font-size: 19rpx; }
+.invitation-list-title { font-size: 27rpx; font-weight: 600; padding: 24rpx 0 12rpx; }
+.invitation-member { display: flex; align-items: center; gap: 16rpx; min-height: 92rpx; border-bottom: 1rpx solid #e6dfd4; }
+.invitation-member-name { flex: 1; font-size: 28rpx; }
+.binding-pending { font-size: 24rpx; color: #b94f2b; }
+
+.overview-top { flex-wrap: wrap; }
+.overview-icons { position: relative; align-items: center; margin-left: auto; }
+.invitation-callout { position: absolute; z-index: 2; top: 64rpx; right: 12rpx; }
+button.invitation-notice { width: auto; margin: 0; padding: 12rpx 18rpx; font-size: 23rpx; line-height: 1.5; border-radius: 12rpx; color: #a8492c; background: #f4e6dc; font-weight: normal; white-space: nowrap; overflow: visible; box-shadow: 0 4rpx 12rpx rgba(105,73,45,.08); }
+.invitation-callout-arrow { position: absolute; right: 12rpx; top: -10rpx; width: 20rpx; height: 20rpx; background: #f4e6dc; transform: rotate(45deg); border-radius: 3rpx; }
+
+.binding-status { font-size: 24rpx; flex-shrink: 0; }
+.binding-status-bound { color: #567347; }
+.binding-status-unbound { color: #9a9082; }
+.invitation-visitors { border-top: 2rpx solid #d8cdbb; margin-top: 28rpx; padding-bottom: 12rpx; }
+.visitor-count { margin-left: 12rpx; font-size: 23rpx; color: #9a9082; font-weight: normal; }
+.visitor-chips { display: flex; flex-wrap: wrap; gap: 14rpx; }
+.visitor-chip { display: flex; align-items: center; gap: 10rpx; max-width: 100%; padding: 10rpx 16rpx 10rpx 10rpx; background: #eee9df; border-radius: 32rpx; }
+.visitor-chip-name { min-width: 0; font-size: 25rpx; overflow-wrap: anywhere; }
+button.binding-action { width: auto; flex-shrink: 0; margin: 12rpx 0 0; padding: 12rpx 22rpx; border-radius: 10rpx; font-size: 25rpx; font-weight: 500; line-height: 1.5; }
+button.binding-action-confirm { background: #e7ecdf; color: #526c40; }
+button.binding-action-remove { background: #f4e2d8; color: #a44f32; }
+button.binding-action-muted { background: #eee9df; color: #827561; }
+button.binding-action[disabled] { background: #ece8e0; color: #aaa194; }
+.visitor-row button.binding-action { margin: 0 0 0 auto; }
+
+button.visitor-remove { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44rpx; height: 44rpx; margin: 0; padding: 8rpx; background: #e4dbcd; border-radius: 50%; }
+.visitor-remove image { width: 24rpx; height: 24rpx; }
+
+.invitation-unavailable { min-height: 66vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32rpx; padding: 48rpx 32rpx; text-align: center; font-size: 30rpx; line-height: 1.7; color: #8a7861; }
+.invitation-unavailable-icon { width: 180rpx; height: 180rpx; }
+
+.visitor-remove-mask { z-index: 150; }
+.visitor-remove-message { font-size: 29rpx; line-height: 1.7; padding: 16rpx 0; }
+.visitor-rejoin-option { display: flex; align-items: center; gap: 12rpx; padding: 22rpx 0; font-size: 27rpx; color: #806e59; }
+
+.invitation-profile { padding: 56rpx 0 32rpx; }
+.join-heading { font-size: 46rpx; font-weight: 600; color: #383b33; }
+.join-subtitle { margin-top: 12rpx; font-size: 28rpx; color: #948570; }
+.join-profile-card { margin: 40rpx 0 32rpx; padding: 32rpx; border: 1rpx solid #ded5c6; border-radius: 20rpx; background: #f8f4eb; }
+.join-avatar-row { display: flex; align-items: center; gap: 32rpx; padding: 8rpx 0 30rpx; }
+button.join-avatar, button.join-avatar[disabled] { position: relative; flex-shrink: 0; display: block; width: 140rpx; height: 140rpx; padding: 0; margin: 0; overflow: visible; border-radius: 50%; background: #e9e2d4; color: #806b53; }
+.join-avatar > image, .join-avatar-empty { display: block; width: 140rpx; height: 140rpx; border-radius: 50%; }
+.join-avatar-empty { display: flex; align-items: center; justify-content: center; background: #e9e2d4; }
+.join-avatar-empty image { width: 64rpx; height: 64rpx; }
+.join-avatar-edit { position: absolute; bottom: 0; right: 0; width: 40rpx; height: 40rpx; line-height: 36rpx; border-radius: 50%; border: 3rpx solid #f8f4eb; background: #b94f2b; color: #fff; font-size: 28rpx; text-align: center; }
+.join-avatar-options { flex: 1; min-width: 0; }
+.join-field-title { font-size: 27rpx; font-weight: 500; color: #76624c; }
+button.join-wechat, button.join-wechat[disabled], button.join-album, button.join-album[disabled] { width: auto; text-align: left; margin: 10rpx 0 0; padding: 0; background: transparent; border-radius: 0; font-size: 26rpx; line-height: 1.7; color: #a64e30; }
+button.join-album, button.join-album[disabled] { color: #95836c; font-size: 24rpx; }
+.join-nickname-row { border-top: 1rpx solid #e4dace; padding-top: 28rpx; }
+.join-nickname, .join-nickname[disabled] { height: 80rpx; margin-top: 12rpx; padding: 0 18rpx; border-radius: 10rpx; background: #eee7db; color: #383b33; font-size: 30rpx; }
+button.join-submit, button.join-submit[disabled] { display: block; width: 100%; margin: 0; background: #b94f2b; color: #fff9f2; }

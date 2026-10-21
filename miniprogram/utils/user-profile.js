@@ -147,7 +147,7 @@ function profileMethods(api) {
         } catch (error) { /* 保存已成功，回读失败时显示保存结果，下次打开重试读取。 */ }
         this.avatarRetryUsed = false;
         this.setData({ profile, nicknameInput: profile.nickname, avatarDraft: '', profileDirty: false, profileEditing: false });
-        api.showToast({ title: '资料已保存', icon: 'success' });
+        if (!this.data.joining) api.showToast({ title: '资料已保存', icon: 'success' });
       } catch (error) { this.setData({ profileError: error.message || '没有保存成功，请重试' }); }
       finally { this.setData({ profileSaving: false }); }
     },

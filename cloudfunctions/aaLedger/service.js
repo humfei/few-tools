@@ -93,6 +93,7 @@ function createHandler(db, cloud) {
         const state = await read(db.collection(COLLECTION).doc(snapshot.ownerId));
         if (!state || !state.ledger || state.deleted || (!memberAccess && state.shareToken !== event.token)) fail('SHARE', '该结算单已撤销或已生成新的分享');
         const owns = snapshot.ownerId === legacyId || snapshot.ownerId.startsWith(`book_${owner}_`);
+        if (!owns && (state.removedVisitors || {})[owner]) fail('CLAIM', '你已被移出这本账本，无法继续访问');
         const identity = owns && Number.isInteger(state.creatorIndex) ? { status: 'confirmed', index: state.creatorIndex } : (state.claims || {})[owner];
         if (memberAccess) {
           if (!identity || identity.status !== 'confirmed') fail('CLAIM', '你已不在这本账本的成员中');
@@ -107,6 +108,7 @@ function createHandler(db, cloud) {
             const latest = await read(doc);
             if (!latest || latest.deleted || latest.shareToken !== event.token) fail('SHARE', '邀请已停止');
             if (owns) return;
+            if ((latest.removedVisitors || {})[owner]) fail('CLAIM', '你已被移出这本账本，无法继续加入');
             const visitors = latest.visitors || {};
             if (!visitors[owner]) {
               if (Object.keys(visitors).length >= 100) fail('CLAIM', '加入人数较多，请联系记账人');
@@ -179,26 +181,38 @@ function createHandler(db, cloud) {
           const latest = await read(doc);
           if (!latest || !latest.ledger || latest.shareToken !== event.token) fail('SHARE', '分享已停止，请重新打开');
           if (!Number.isInteger(event.index) || event.index < 0 || event.index >= latest.ledger.members.length) fail('INVALID', '请选择成员');
+          if ((latest.removedVisitors || {})[owner]) fail('CLAIM', '你已被移出这本账本，无法申请绑定');
           const claims = latest.claims || {};
           if (latest.creatorIndex === event.index) fail('CLAIM', '这位成员是记账人，请选择自己');
           if (claims[owner] && claims[owner].status === 'confirmed') fail('CLAIM', '已确认身份，如需更改请联系记账人');
           if (claims[owner] && claims[owner].status === 'pending' && claims[owner].index === event.index) return { code: claims[owner].code };
           if (!claims[owner] && Object.keys(claims).length >= 100) fail('CLAIM', '申请较多，请联系记账人');
           let code;
-          do { code = String(crypto.randomInt(100000, 1000000)); } while (Object.values(claims).some((item) => item.status === 'pending' && item.code === code));
+          do { code = String(crypto.randomInt(1000, 10000)); } while (Object.values(claims).some((item) => item.status === 'pending' && item.code === code));
           claims[owner] = { id: crypto.randomBytes(12).toString('hex'), index: event.index, status: 'pending', code };
           await doc.update({ data: { claims } });
           return { code };
         });
         return { ok: true, data: result };
       }
-      if (['bindings', 'reviewClaim', 'bindVisitor'].includes(event.action)) {
+      if (['bindings', 'reviewClaim', 'bindVisitor', 'removeVisitor'].includes(event.action)) {
         const result = await db.runTransaction(async (tx) => {
           const doc = tx.collection(COLLECTION).doc(ownerId);
           const state = await read(doc);
           if (!state || !state.ledger || state.deleted) fail('NOT_FOUND', '账本不存在');
           const claims = state.claims || {};
           let confirmedUser;
+          if (event.action === 'removeVisitor') {
+            const visitor = Object.entries(state.visitors || {}).find(([, item]) => item.id === event.visitorId);
+            if (visitor) {
+              if (claims[visitor[0]] && claims[visitor[0]].status === 'confirmed') fail('CLAIM', '这位用户已绑定成员，不能作为游客移除');
+              state.removedVisitors = { ...(state.removedVisitors || {}) };
+              if (event.preventRejoin === true) state.removedVisitors[visitor[0]] = true;
+              else delete state.removedVisitors[visitor[0]];
+              delete state.visitors[visitor[0]];
+              delete claims[visitor[0]];
+            }
+          }
           if (event.action === 'bindVisitor') {
             const visitor = Object.entries(state.visitors || {}).find(([, item]) => item.id === event.visitorId);
             if (!visitor) fail('CLAIM', '游客已离开或不存在');
