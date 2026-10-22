@@ -3,9 +3,9 @@ const { invitationTicket } = require('./invitation-entry');
 function invoke(wx, name, options = {}) {
   return new Promise((resolve, reject) => {
     if (typeof wx[name] !== 'function') { reject(new Error('请更新微信后使用私密邀请')); return; }
-    wx[name]({ ...options, success: resolve, fail: error => {
+    wx[name]({ ...options, success: result => { resolve(result); }, fail: error => {
       const simulatorOnly = /开发者工具.*不支持/.test(error.errMsg || '');
-      reject(new Error(simulatorOnly ? '请在手机微信中使用私密邀请' : name === 'updateShareMenu' ? '邀请准备失败，请稍后重试' : '邀请验证未完成，请从聊天中的邀请卡片重试'));
+      reject(Object.assign(new Error(simulatorOnly ? '请在手机微信中使用私密邀请' : name === 'updateShareMenu' ? '邀请准备失败，请稍后重试' : '邀请验证未完成，请从聊天中的邀请卡片重试'), { apiError: { api: name, errno: Number.isFinite(error.errno) ? error.errno : null, errCode: Number.isFinite(error.errCode) ? error.errCode : null } }));
     } });
   });
 }

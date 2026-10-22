@@ -4,6 +4,25 @@ const crypto = require('node:crypto');
 const { createPrivateInvitation } = require('../cloudfunctions/aaLedger/private-invitation');
 const { authorizeInvitation, preparePrivateShare } = require('../miniprogram/utils/private-invitation');
 
+test('私密消息解密支持原始活动编号，拒绝损坏内容且不输出排查日志', async t => {
+  const logs = [];
+  t.mock.method(console, 'info', (...args) => logs.push(args));
+  t.mock.method(console, 'warn', (...args) => logs.push(args));
+  const key = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(16);
+  const api = createPrivateInvitation(async () => ({ openid: '本人', session_key: key.toString('base64') }), () => 'test-secret');
+  const verify = plaintext => {
+    const cipher = crypto.createCipheriv('aes-128-cbc', key, iv);
+    return api.verify({ code: 'login', iv: iv.toString('base64'), encryptedData: Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]).toString('base64') }, '本人');
+  };
+  assert.equal(await verify('activity-123_ABC+/='), 'activity-123_ABC+/=');
+  assert.equal(await verify(JSON.stringify('activity-123')), 'activity-123');
+  for (const invalid of ['', '{"activity_id":', ' activity-123', 'activity\n123', 'activity\u0000123', '\ufffdactivity', 'a'.repeat(1025)]) {
+    await assert.rejects(verify(invalid), { diagnosticReason: 'payload-json' });
+  }
+  assert.equal(logs.length, 0);
+});
+
 test('私密邀请必须解密并核对可信微信身份和小程序标识', async () => {
   const key = crypto.randomBytes(16);
   const iv = crypto.randomBytes(16);
@@ -14,6 +33,10 @@ test('私密邀请必须解密并核对可信微信身份和小程序标识', as
   const api = createPrivateInvitation(async () => ({ openid: '本人', session_key: key.toString('base64') }), () => 'test-secret');
   const proof = { code: 'login', iv: iv.toString('base64'), encryptedData: encrypt({ activity_id: 'activity', watermark: { appid: 'wx0000000000000000' } }) };
   assert.equal(await api.verify(proof, '本人'), 'activity');
+  assert.equal(await api.verify({ ...proof, encryptedData: encrypt({ activityId: 'activity', watermark: { appid: 'wx0000000000000000' } }) }, '本人'), 'activity');
+  await assert.rejects(api.verify({ ...proof, encryptedData: encrypt({ activityId: 'activity' }) }, '本人'), { diagnosticReason: 'watermark-missing' });
+  await assert.rejects(api.verify({ ...proof, encryptedData: encrypt({ activityId: 'one', activity_id: 'two', watermark: { appid: 'wx0000000000000000' } }) }, '本人'), { diagnosticReason: 'activity-conflicting' });
+  await assert.rejects(api.verify({ ...proof, encryptedData: 'broken' }, '本人'), { diagnosticReason: 'decrypt-failed' });
   await assert.rejects(api.verify(proof, '别人'), { code: 'PRIVATE' });
   await assert.rejects(api.verify({ ...proof, encryptedData: encrypt({ activity_id: 'activity', watermark: { appid: '其他小程序' } }) }, '本人'), { code: 'PRIVATE' });
   await assert.rejects(api.verify({ valid: true }, '本人'), { code: 'PRIVATE' });
@@ -24,7 +47,7 @@ test('创建私密活动指定分享者，复用服务端凭证但每次创建�
   const calls = [];
   const api = createPrivateInvitation(async (path, params, body) => {
     calls.push({ path, params, body });
-    return body ? { access_token: 'server-token', expires_in: 7200 } : { activity_id: `activity-${calls.length}` };
+    return body ? { access_token: 'server-token', expires_in: 7200 } : { activity_id: `activity-${calls.length}`, expiration_time: Math.floor(Date.now() / 1000) + 86400 };
   }, () => 'test-secret');
   const first = await api.create('记账人');
   const second = await api.create('记账人');

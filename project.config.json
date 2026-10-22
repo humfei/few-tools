@@ -36,5 +36,10 @@
     "ignore": [],
     "include": []
   },
-  "simulatorPluginLibVersion": {}
+  "simulatorPluginLibVersion": {},
+  "scripts": {
+    "beforeCompile": "node scripts/bump-build.js",
+    "beforePreview": "node scripts/bump-build.js",
+    "beforeUpload": "node scripts/bump-build.js"
+  }
 }

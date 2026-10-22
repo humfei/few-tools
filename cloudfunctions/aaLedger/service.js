@@ -1,7 +1,7 @@
 const { checkImage } = require('./content-safety');
 const { developerAction } = require('./developer');
 const { shareLedger } = require('./share-ledger');
-const { readProfile, profileView, saveProfile, memberAvatars } = require('./profile');
+const { readProfile, profileView, saveProfile, memberAvatars, ensureProfileIdentity } = require('./profile');
 const crypto = require('node:crypto');
 const { createPrivateInvitation } = require('./private-invitation');
 const { plan, statusView, resetChangedPlan } = require('./transfer-status');
@@ -43,8 +43,11 @@ function createHandler(db, cloud, privateInvitation = createPrivateInvitation())
   return async (event = {}, context = {}) => {
     try {
       if (context.APPID !== APPID || !context.OPENID) fail('AUTH', '请从几样工具小程序打开');
-      if (typeof event.action === 'string' && event.action.startsWith('developer')) return { ok: true, data: await developerAction(db, event, context, read, bookSummary) };
+      if (typeof event.action === 'string' && event.action.startsWith('developer')) return { ok: true, data: await developerAction(db, event, context, read, bookSummary, cloud) };
+      await ensureProfileIdentity(db, context.OPENID);
+      if (event.action === 'getProfileReset') return { ok: true, data: { resetAt: (await readProfile(db, hash(context.OPENID))).resetAt || 0 } };
       if (event.action === 'checkImage') return { ok: true, data: await checkImage(event, context, cloud) };
+
       const owner = hash(context.OPENID);
       if (event.action === 'getProfile') return { ok: true, data: await profileView(await readProfile(db, owner), cloud) };
       if (event.action === 'saveProfile') return { ok: true, data: await saveProfile(db, owner, event, cloud) };
@@ -118,6 +121,7 @@ function createHandler(db, cloud, privateInvitation = createPrivateInvitation())
         const grantId = `invite_grant_${hash(event.token || '')}_${owner}`;
         const admitted = owns || (identity && identity.status === 'confirmed') || !!(await read(db.collection(COLLECTION).doc(grantId)));
         if (event.action === 'authorizeInvitation') {
+
           if (admitted) return { ok: true, data: { authorized: true } };
           if (!event.proof) return { ok: true, data: { authorized: false } };
           const activityId = await privateInvitation.verify(event.proof, context.OPENID);
@@ -126,9 +130,12 @@ function createHandler(db, cloud, privateInvitation = createPrivateInvitation())
             const activity = await read(tx.collection(COLLECTION).doc(`invite_activity_${hash(activityId)}`));
             if (!latest || latest.deleted || latest.shareToken !== event.token) fail('SHARE', '邀请已停止');
             if ((latest.removedVisitors || {})[owner]) fail('CLAIM', '你已被移出这本账本，无法继续加入');
-            if (!activity || activity.ownerId !== snapshot.ownerId || activity.token !== event.token) fail('PRIVATE', '请打开记账人直接发送的邀请');
+
+            if (!activity || activity.ownerId !== snapshot.ownerId || activity.token !== event.token) throw Object.assign(new Error('邀请记录不匹配，请从记账人新发送的卡片重试'), { code: 'PRIVATE', diagnosticReason: 'activity-record-mismatch' });
+            if (activity.verifyUntil && activity.verifyUntil <= Date.now()) throw Object.assign(new Error('微信邀请凭证已过期，请联系记账人重新发送'), { code: 'PRIVATE', diagnosticReason: 'activity-expired' });
             await tx.collection(COLLECTION).doc(grantId).set({ data: { ownerId: snapshot.ownerId } });
           });
+
           return { ok: true, data: { authorized: true } };
         }
         if (!memberAccess && state.privateInvitation && !admitted) fail('PRIVATE', '请打开记账人直接发送给你或所在群的邀请');
@@ -226,9 +233,10 @@ function createHandler(db, cloud, privateInvitation = createPrivateInvitation())
             identity: { name: confirmed ? state.ledger.members[identity.index] : '', status: owns ? 'owner' : identity ? identity.status : 'unclaimed', code: !owns && identity && identity.status === 'pending' ? identity.code : '', canRenameGroup, groupName: canRenameGroup ? groups[identity.index] : '' } } };
         }
         if (event.action === 'joinOptions') {
+          const profile = await profileView(await readProfile(db, owner), cloud);
           const taken = new Set(Object.values(state.claims || {}).filter(claim => claim.status === 'confirmed').map(claim => claim.index));
           if (Number.isInteger(state.creatorIndex)) taken.add(state.creatorIndex);
-          return { ok: true, data: { title: state.ledger.title, bound: owns || !!(identity && identity.status === 'confirmed'), revision: state.revision, avatars: await memberAvatars(db, { ...state, _id: snapshot.ownerId }, [], cloud),
+          return { ok: true, data: { profile, title: state.ledger.title, bound: owns || !!(identity && identity.status === 'confirmed'), revision: state.revision, avatars: await memberAvatars(db, { ...state, _id: snapshot.ownerId }, [], cloud),
             members: state.ledger.members.map((name, index) => ({ name, index, group: (state.ledger.familyNames || [])[index] || '', bound: taken.has(index) })) } };
         }
         if (event.action === 'joinMember') {
@@ -249,6 +257,7 @@ function createHandler(db, cloud, privateInvitation = createPrivateInvitation())
             if (!Number.isInteger(event.index) || event.index < 0 || event.index >= latest.ledger.members.length) fail('INVALID', '请选择自己');
             if (latest.creatorIndex === event.index || Object.values(claims).some(claim => claim.status === 'confirmed' && claim.index === event.index)) fail('CONFLICT', '这位成员已加入，请重新选择');
             if (!current && Object.keys(claims).length >= 100) fail('CLAIM', '加入人数较多，请联系记账人');
+            if (!(await readProfile(tx, owner)).avatarFile) fail('PROFILE', '请先设置头像，再加入账本');
             claims[owner] = { id: crypto.randomBytes(12).toString('hex'), index: event.index, status: 'confirmed', code: '' };
             const visitors = { ...(latest.visitors || {}) };
             delete visitors[owner];
@@ -363,11 +372,16 @@ function createHandler(db, cloud, privateInvitation = createPrivateInvitation())
         try { ledger = event.action === 'delete' ? null : cleanLedger(event.ledger); } catch (error) { fail('INVALID', error.message); }
       }
       let privateActivity;
+      let preparedToken;
       if (event.action === 'privateShare') {
         const current = await read(ref);
         if (!current || current.deleted || !current.ledger) fail('NOT_FOUND', '账本不存在');
         if (current.revision !== event.revision) fail('CONFLICT', '这本账本有新的修改，请重新打开后再试');
-        privateActivity = await privateInvitation.create(context.OPENID);
+        preparedToken = current.shareToken || '';
+
+        const cached = current.privateActivity;
+        privateActivity = cached && preparedToken && cached.token === preparedToken && cached.expiresAt > Date.now() + 120000
+          ? cached : await privateInvitation.create(context.OPENID);
       }
       const result = await db.runTransaction(async (tx) => {
         const doc = tx.collection(COLLECTION).doc(ownerId);
@@ -376,6 +390,7 @@ function createHandler(db, cloud, privateInvitation = createPrivateInvitation())
         if (writing && state.requestId === event.requestId && state.digest === digest) return { ledger: state.ledger, transferStatus: statusView(state), revision: state.revision, shareToken: state.shareToken, memberIndex: Number.isInteger(state.creatorIndex) ? state.creatorIndex : null };
         if (state.deleted || (event.action === 'delete' && !state.ledger)) fail('NOT_FOUND', '这本账本已删除或不存在');
         if (state.revision !== event.revision) fail('CONFLICT', '这本账本有新的修改，请重新打开后再试');
+        if (privateActivity && (state.shareToken || '') !== preparedToken) fail('CONFLICT', '邀请状态已变化，请重新打开邀请窗口');
         if (writing) {
           // 目录和账本在同一事务内保存，避免成功记账却无法在列表找到。
           const catalogDoc = tx.collection(COLLECTION).doc(catalogId);
@@ -411,15 +426,20 @@ function createHandler(db, cloud, privateInvitation = createPrivateInvitation())
         // 邀请持续有效，不因成员绑定、改名或记账导致的版本变化更换链接。
         const token = state.shareToken || crypto.randomBytes(24).toString('hex');
         if (!state.shareToken) await tx.collection(COLLECTION).doc(`share_${hash(token)}`).set({ data: { ownerId, ledger: state.ledger, createdAt: Date.now() } });
-        if (privateActivity) await tx.collection(COLLECTION).doc(`invite_activity_${hash(privateActivity.activityId)}`).set({ data: { ownerId, token } });
-        await doc.update({ data: { shareToken: token, shareRevision: state.revision, ...(privateActivity ? { privateInvitation: true } : {}) } });
-        return { shareToken: token, ...(privateActivity || {}) };
+        if (privateActivity) {
+          // 轮换时保留旧活动映射，已发出的卡片仍可在微信允许的窗口内验证。
+          await tx.collection(COLLECTION).doc(`invite_activity_${hash(privateActivity.activityId)}`).set({ data: { ownerId, token, ...(privateActivity.verifyUntil ? { verifyUntil: privateActivity.verifyUntil } : {}) } });
+        }
+        await doc.update({ data: { shareToken: token, shareRevision: state.revision, ...(privateActivity ? { privateInvitation: true, privateActivity: { ...privateActivity, token } } : {}) } });
+        return { shareToken: token, ...(privateActivity ? { activityId: privateActivity.activityId, expiresAt: privateActivity.expiresAt || 0 } : {}) };
       });
       return { ok: true, data: result };
     } catch (error) {
       const known = ['PRIVATE', 'PRIVATE_CONFIG', 'AUTH', 'INVALID', 'CONFLICT', 'SHARE', 'EMPTY', 'ACTION', 'NOT_FOUND', 'CLAIM', 'PROFILE', 'CONTENT_REJECTED', 'SAFETY_UNAVAILABLE'].includes(error.code);
       if (!known) console.error('AA cloud operation failed', error.code || error.errCode || 'UNKNOWN');
-      return { ok: false, code: known ? error.code : 'SERVER', message: known ? error.message : '暂时无法打开账本，请稍后重试' };
+      const reasons = ['proof-invalid', 'session-identity', 'session-key-missing', 'decrypt-failed', 'payload-json', 'watermark-missing', 'watermark-appid', 'activity-conflicting', 'activity-missing', 'activity-record-mismatch', 'activity-expired'];
+      const diagnosticReason = reasons.includes(error.diagnosticReason) ? error.diagnosticReason : undefined;
+      return { ok: false, code: known ? error.code : 'SERVER', message: known ? error.message : '暂时无法打开账本，请稍后重试', ...(diagnosticReason ? { diagnosticReason } : {}) };
     }
   };
 }

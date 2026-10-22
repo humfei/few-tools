@@ -64,7 +64,12 @@ function profileMethods(api) {
       const cached = readCachedProfile(api);
       if (cached) {
         this.setData({ profile: cached, nicknameInput: cached.nickname, profileError: '', profileLoading: false });
-        return;
+        try {
+          const stamp = await request(api, 'getProfileReset');
+          if (!stamp.resetAt || stamp.resetAt === cached.resetAt) return;
+          clearProfileCache(api);
+          if (this.data.profileEditing || this.data.profileSaving) return;
+        } catch (_) { return; }
       }
       this.setData({ profileLoading: true, profileError: '' });
       try {

@@ -27,6 +27,7 @@ function database() {
     doc: (id) => ({
     async get() { if (!map.has(id)) throw Object.assign(new Error('document not found'), { code: 'DOCUMENT_NOT_FOUND' }); return { data: structuredClone(map.get(id)) }; },
     async set({ data }) { map.set(id, structuredClone(data)); },
+    async remove() { map.delete(id); },
     async update({ data }) { map.set(id, { ...map.get(id), ...structuredClone(data) }); },
   }) }) });
   return {
@@ -109,8 +110,9 @@ test('云端昵称最多十字，超长不能覆盖原资料', async () => {
   assert.equal((await handle({ action: 'getProfile' }, context('甲'))).data.nickname.length, 10);
 });
 
-test('无头像昵称直接绑定，保留账本名并进入列表，拒绝占用、过期名单和失效邀请', async () => {
-  const handle = createHandler(database());
+test('无头像拒绝绑定，设置头像后直接绑定，保留账本名并进入列表，拒绝占用、过期名单和失效邀请', async () => {
+  const db = database();
+  const handle = createHandler(db);
   const run = (event, user = '记账人') => handle(event, context(user));
   const ledgerId = 'direct-join';
   const source = { ...ledger(), members: ['甲', '乙', '丙'], freeMembers: [2] };
@@ -122,6 +124,8 @@ test('无头像昵称直接绑定，保留账本名并进入列表，拒绝占�
   const join = { action: 'joinMember', token, index: 1, revision: choices.revision };
   assert.equal((await run({ ...join, index: 0 }, '乙账号')).code, 'CONFLICT');
   assert.equal((await run({ ...join, revision: 0 }, '乙账号')).code, 'CONFLICT');
+  assert.equal((await run(join, '乙账号')).code, 'PROFILE');
+  await db.collection('aa_data').doc('profile_' + require('node:crypto').createHash('sha256').update('乙账号').digest('hex')).set({ data: { avatarFile: 'cloud://avatar' } });
   const joined = await run(join, '乙账号');
   assert.equal(joined.ok, true);
   assert.equal((await run(join, '乙账号')).ok, true);
@@ -133,6 +137,7 @@ test('无头像昵称直接绑定，保留账本名并进入列表，拒绝占�
   assert.deepEqual(current.ledger, source);
   assert.equal(current.revision, 1);
   assert.equal((await run({ action: 'bindings', ledgerId })).data.claims[0].status, 'confirmed');
+  await db.collection('aa_data').doc('profile_' + require('node:crypto').createHash('sha256').update('长辈').digest('hex')).set({ data: { avatarFile: 'cloud://elder-avatar' } });
   const elder = await run({ ...join, index: 2 }, '长辈');
   const view = (await run({ action: 'viewMember', memberBook: elder.data.memberBook }, '长辈')).data;
   assert.equal(view.hideInvited, true);
@@ -643,7 +648,7 @@ test('选择自己直接加入，切换成员入口并隐藏受邀成员金额',
   const calls = [];
   const p = page({ showToast() {} }, async (action, payload) => {
     calls.push({ action, ...payload });
-    if (action === 'joinOptions') return { members: source.members.map((name, index) => ({ name, index })), revision: 1 };
+    if (action === 'joinOptions') return { profile: { avatar: 'https://avatar.test/me', nickname: '我' }, members: source.members.map((name, index) => ({ name, index })), revision: 1 };
     if (action === 'joinMember') return { memberBook: 'joined-book' };
     if (action === 'viewMember') return { ledger: shareLedger(source), hideInvited: true, identity: { status: 'confirmed' }, createdAt: Date.now() };
     assert.fail('不应请求头像昵称或审批');
@@ -1317,7 +1322,7 @@ test('加入过程中禁止重复提交，失败保留选择并可重试', async
   let calls = 0;
   const p = page({}, async () => { calls++; return new Promise((resolve, reject) => { release = reject; }); });
   p.options = { share: 'token' };
-  p.setData({ readOnly: true, claimPanel: true, claimIndex: 1, claimRevision: 1 });
+  p.setData({ readOnly: true, claimPanel: true, claimIndex: 1, claimRevision: 1, profile: { avatar: 'https://avatar.test/me', nickname: '我' }, nicknameInput: '我' });
   const joining = p.onClaimSubmit();
   await p.onClaimSubmit();
   assert.equal(calls, 1);
@@ -1328,6 +1333,35 @@ test('加入过程中禁止重复提交，失败保留选择并可重试', async
   assert.equal(p.data.claimIndex, 1);
   assert.equal(p.data.claimError, '网络异常');
   assert.equal(p.data.busy, false);
+});
+
+test('未选择头像不能提交加入请求', async () => {
+  let calls = 0;
+  const p = page({}, async () => { calls += 1; });
+  p.options = { share: 'token' };
+  p.setData({ readOnly: true, claimPanel: true, claimIndex: 1, claimRevision: 1, profile: {}, avatarDraft: '' });
+  await p.onClaimSubmit();
+  assert.equal(calls, 0);
+  assert.match(p.data.claimError, /头像/);
+  assert.equal(p.data.claimPanel, true);
+});
+
+test('加入时仅修改昵称也先保存资料，保存失败不绑定成员', async () => {
+  for (const success of [true, false]) {
+    const actions = [];
+    const api = { showToast() {}, cloud: { init() {}, async callFunction({ data }) {
+      actions.push(data.action);
+      if (data.action === 'saveProfile') assert.equal(data.nickname, '微信昵称');
+      return { result: success ? { ok: true, data: { nickname: '微信昵称', avatar: 'https://avatar.test/me' } } : { ok: false, message: '保存失败' } };
+    } } };
+    const p = page(api, async action => { actions.push(action); return { memberBook: 'joined-book' }; });
+    p.options = { share: 'token' };
+    p.onLoad = async () => {};
+    p.setData({ readOnly: true, claimIndex: 1, claimName: '账本名称', profile: { nickname: '旧昵称', avatar: 'https://avatar.test/me' }, nicknameInput: '微信昵称' });
+    await p.onClaimSubmit();
+    assert.deepEqual(actions, success ? ['saveProfile', 'getProfile', 'joinMember'] : ['saveProfile']);
+    assert.equal(p.data.joining, false);
+  }
 });
 
 
@@ -1378,7 +1412,7 @@ test('邀请与成员并行加载，重复打开复用凭证封面，改标题�
     calls.push(action);
     if (action === 'bindings') return new Promise(resolve => { finishBindings = resolve; });
     if (action === 'revoke') return {};
-    return { activityId: 'activity', shareToken: 'token' };
+    return { activityId: 'activity', shareToken: 'token', expiresAt: Date.now() + 3600000 };
   });
   p.ledgerId = 'trip';
   p.ledger = createLedger('出游', ['甲', '乙']);
@@ -1420,7 +1454,7 @@ test('私密配置失败不缓存，重试可恢复，迟到结果不能覆盖�
   let calls = 0;
   const p = page({ updateShareMenu(o) { if (fails) o.fail({}); else o.success(); } }, async () => {
     calls += 1;
-    return { activityId: 'activity', shareToken: 'token' };
+    return { activityId: 'activity', shareToken: 'token', expiresAt: Date.now() + 3600000 };
   });
   p.ledger = createLedger('出游', ['甲', '乙']);
   p.setData({ ready: true, cloudReady: true });
@@ -1461,13 +1495,14 @@ test('开发者工具仅白名单可写且仅操作标记测试账本，重置�
     assert.equal((await run({ action: 'developerReset', ledgerId: 'normal-book' })).code, 'INVALID');
     const testBook = books[0];
     const token = (await run({ action: 'share', ledgerId: testBook.id, revision: testBook.revision })).data.shareToken;
+    await db.collection('aa_data').doc('profile_' + require('node:crypto').createHash('sha256').update('测试者').digest('hex')).set({ data: { avatarFile: 'cloud://avatar' } });
     assert.equal((await run({ action: 'joinMember', token, index: 1, revision: testBook.revision }, '测试者')).ok, true);
     assert.equal((await run({ action: 'list' }, '测试者')).data.books.length, 1);
     await run({ action: 'developerReset', ledgerId: testBook.id });
     assert.equal((await run({ action: 'list' }, '测试者')).data.books.length, 0);
     assert.equal((await run({ action: 'viewInvitation', token }, '测试者')).code, 'SHARE');
     const reset = (await run({ action: 'load', ledgerId: testBook.id })).data;
-    assert.equal(reset.ledger.expenses.length, 2);
+    assert.equal(reset.ledger.expenses.length, testBook.expenses);
     assert.equal(reset.memberIndex, 0);
     assert.equal((await run({ action: 'save', ledgerId: testBook.id, ledger: reset.ledger, revision: testBook.revision, requestId: 'stale-test' })).code, 'CONFLICT');
     assert.equal((await run({ action: 'developerClear' })).data.changed, 2);
@@ -1483,4 +1518,160 @@ test('开发者工具仅白名单可写且仅操作标记测试账本，重置�
     if (before === undefined) delete process.env.DEVELOPER_OPENIDS;
     else process.env.DEVELOPER_OPENIDS = before;
   }
+});
+
+
+test('重新随机生成两种测试账本，人数金额合法并使旧邀请失效', async () => {
+  const previous = process.env.DEVELOPER_OPENIDS;
+  process.env.DEVELOPER_OPENIDS = '开发者';
+  try {
+    const handle = createHandler(database());
+    const run = event => handle(event, context('开发者'));
+    await run({ action: 'developerSeed' });
+    const book = (await run({ action: 'developerList' })).data.books[0];
+    const token = (await run({ action: 'share', ledgerId: book.id, revision: book.revision })).data.shareToken;
+    const expenseIds = new Set();
+    for (let attempt = 0; attempt < 8; attempt++) {
+      assert.equal((await run({ action: 'developerRegenerate' })).data.changed, 2);
+      for (const [index, id] of ['devtest-personal', 'devtest-family'].entries()) {
+        const state = (await run({ action: 'load', ledgerId: id })).data;
+        const data = state.ledger;
+        assert.equal(data.settlementMode, index ? 'family' : 'personal');
+        assert.ok(data.members.length >= 4 && data.members.length <= 8);
+        assert.equal(new Set(data.members).size, data.members.length);
+        assert.ok(data.expenses.length >= 3 && data.expenses.length <= 8);
+        require('../miniprogram/utils/aa-ledger').summarize(data);
+        for (const expense of data.expenses) {
+          assert.ok(!expenseIds.has(expense.id));
+          expenseIds.add(expense.id);
+          assert.ok(Number.isInteger(expense.cents) && expense.cents > 0);
+        }
+      }
+    }
+    assert.equal((await handle({ action: 'viewInvitation', token }, context('被邀请人'))).code, 'SHARE');
+    assert.equal((await handle({ action: 'developerRegenerate' }, context('普通用户'))).code, 'AUTH');
+  } finally {
+    if (previous === undefined) delete process.env.DEVELOPER_OPENIDS; else process.env.DEVELOPER_OPENIDS = previous;
+  }
+});
+
+test('开发者只能重置本人资料，其他账本的绑定、访问与历史账目完全保留', async () => {
+  const previous = process.env.DEVELOPER_OPENIDS;
+  process.env.DEVELOPER_OPENIDS = '目标用户,管理员';
+  try {
+    const db = database();
+    const handle = createHandler(db);
+    const run = (event, user = '目标用户') => handle(event, context(user));
+    const user = require('node:crypto').createHash('sha256').update('目标用户').digest('hex');
+    await run({ action: 'saveProfile', nickname: '小林' }, '目标用户');
+    await run({ action: 'save', ledgerId: 'my-book-001', ledger: ledger(), revision: 0, requestId: 'my-save-001' }, '目标用户');
+    const ownToken = (await run({ action: 'share', ledgerId: 'my-book-001', revision: 1 }, '目标用户')).data.shareToken;
+    await run({ action: 'save', ledgerId: 'other-book', ledger: ledger(), revision: 0, requestId: 'other-save' }, '其他人');
+    const otherToken = (await run({ action: 'share', ledgerId: 'other-book', revision: 1 }, '其他人')).data.shareToken;
+    await db.collection('aa_data').doc(`profile_${user}`).update({ data: { avatarFile: 'cloud://avatar' } });
+    await run({ action: 'joinMember', token: otherToken, index: 1, revision: 1 }, '目标用户');
+    const grant = `invite_grant_test_${user}`;
+    await db.collection('aa_data').doc(grant).set({ data: { ownerId: 'other-book' } });
+    assert.equal((await run({ action: 'developerUserPreview' }, '普通用户')).code, 'AUTH');
+    assert.equal((await run({ action: 'developerUsers' })).code, 'INVALID');
+    assert.equal((await run({ action: 'developerUserPreview', userId: user }, '管理员')).code, 'INVALID');
+    assert.equal((await run({ action: 'developerUserReset', userId: user, confirmation: '清除全部资料' }, '管理员')).code, 'INVALID');
+    let preview = (await run({ action: 'developerUserPreview', userId: user })).data;
+    assert.equal(preview.ownBooks.length, 1);
+    assert.equal(preview.linkedBooks, undefined);
+    const otherBefore = await db.collection('aa_data').where({}).get();
+    const otherState = otherBefore.data.find(row => row._id.startsWith('book_') && row._id.endsWith('_other-book'));
+    const reset = () => run({ action: 'developerUserReset', userId: user, fingerprint: preview.fingerprint, confirmation: '清除全部资料' });
+    assert.equal((await run({ action: 'developerUserReset', userId: user })).code, 'INVALID');
+    await run({ action: 'saveProfile', nickname: '已修改' }, '目标用户');
+    assert.equal((await reset()).code, 'INVALID');
+    assert.equal((await run({ action: 'load', ledgerId: 'my-book-001' }, '目标用户')).data.ledger.title, '出游');
+    preview = (await run({ action: 'developerUserPreview', userId: user })).data;
+    assert.equal((await reset()).ok, true);
+    assert.equal((await run({ action: 'getProfile' }, '目标用户')).data.nickname, '');
+    assert.ok((await run({ action: 'getProfileReset' }, '目标用户')).data.resetAt > 0);
+    assert.equal((await run({ action: 'list' }, '目标用户')).data.books.length, 1);
+    assert.equal((await run({ action: 'viewInvitation', token: ownToken }, '其他人')).ok, false);
+    const remaining = (await run({ action: 'load', ledgerId: 'other-book' }, '其他人')).data;
+    assert.deepEqual(remaining.ledger.expenses, ledger().expenses);
+    assert.deepEqual(remaining.ledger.members, ledger().members);
+    assert.equal((await db.collection('aa_data').doc(grant).get()).data.ownerId, 'other-book');
+    assert.deepEqual((await db.collection('aa_data').doc(otherState._id).get()).data, Object.fromEntries(Object.entries(otherState).filter(([key]) => key !== '_id')));
+  } finally {
+    if (previous === undefined) delete process.env.DEVELOPER_OPENIDS; else process.env.DEVELOPER_OPENIDS = previous;
+  }
+});
+
+test('原始 OpenID 从可信上下文补齐，客户端不能伪造且资料响应不泄露身份', async () => {
+  const db = database();
+  const handle = createHandler(db);
+  const user = '真实微信身份';
+  const id = require('node:crypto').createHash('sha256').update(user).digest('hex');
+  const ref = db.collection('aa_data').doc(`profile_${id}`);
+  await ref.set({ data: { nickname: '旧资料', avatarFile: '', resetAt: 123 } });
+  const result = await handle({ action: 'getProfile', openid: '伪造身份', OPENID: '伪造身份' }, context(user));
+  assert.equal(result.ok, true);
+  assert.equal(result.data.nickname, '旧资料');
+  assert.equal(result.data.openid, undefined);
+  assert.equal((await db.collection('aa_data').doc(`profile_${id}`).get()).data.openid, user);
+  await handle({ action: 'saveProfile', nickname: '新资料', openid: '伪造身份' }, context(user));
+  const saved = (await db.collection('aa_data').doc(`profile_${id}`).get()).data;
+  assert.equal(saved.openid, user);
+  assert.equal(saved.resetAt, 123);
+  assert.equal(saved.nickname, '新资料');
+  await handle({ action: 'list' }, context(user));
+  assert.deepEqual((await db.collection('aa_data').doc(`profile_${id}`).get()).data, saved);
+  assert.equal((await handle({ action: 'getProfile', OPENID: user }, { APPID: context(user).APPID })).code, 'AUTH');
+});
+
+test('本人重置仅云端成功后清空本地缓存，失败保留缓存且不重启页面', async () => {
+  const filename = path.resolve(__dirname, '../miniprogram/pages/developer/index.js');
+  for (const success of [false, true]) {
+    let page;
+    let clears = 0;
+    let restarts = 0;
+    let payload;
+    const api = { cloud: { init() {}, async callFunction({ data }) {
+      payload = data;
+      return { result: success ? { ok: true, data: { changed: 1 } } : { ok: false, message: '请重新查看后确认' } };
+    } }, clearStorageSync() { clears += 1; }, reLaunch() { restarts += 1; } };
+    new Script(fs.readFileSync(filename, 'utf8')).runInNewContext({ Page(value) { page = value; }, wx: api, require: createRequire(filename) });
+    page.setData = values => Object.assign(page.data, values);
+    page.data.allowed = true;
+    await page.resetUser({ fingerprint: 'preview', userId: '不得发送的用户标识' });
+    assert.equal(payload.userId, undefined);
+    assert.equal(clears, success ? 1 : 0);
+    assert.equal(restarts, success ? 1 : 0);
+  }
+});
+
+test('私密活动云端复用、到期轮换保留旧卡片验证、停止后不能复活', async () => {
+  const db = database();
+  let created = 0;
+  const handle = createHandler(db, undefined, {
+    async create() { created += 1; return { activityId: 'activity-' + created, expiresAt: Date.now() + 3600000, verifyUntil: Date.now() + 120 * 86400000 }; },
+    async verify(proof) { return proof.activity; },
+  });
+  const run = (event, user = '创建人') => handle(event, context(user));
+  const ledgerId = 'activity-cache';
+  await run({ action: 'save', ledgerId, ledger: ledger(), revision: 0, requestId: 'activity-save' });
+  const first = (await run({ action: 'privateShare', ledgerId, revision: 1 })).data;
+  const second = (await run({ action: 'privateShare', ledgerId, revision: 1 })).data;
+  assert.equal(created, 1);
+  assert.equal(first.activityId, second.activityId);
+  const ownerHash = require('node:crypto').createHash('sha256').update('创建人').digest('hex');
+  const doc = db.collection('aa_data').doc('book_' + ownerHash + '_' + ledgerId);
+  const state = (await doc.get()).data;
+  await doc.update({ data: { privateActivity: { ...state.privateActivity, expiresAt: 0 } } });
+  const rotated = (await run({ action: 'privateShare', ledgerId, revision: 1 })).data;
+  assert.equal(created, 2);
+  assert.equal(rotated.shareToken, first.shareToken);
+  assert.equal((await run({ action: 'authorizeInvitation', token: first.shareToken, proof: { activity: first.activityId } }, '接收者')).ok, true);
+  await run({ action: 'revoke', ledgerId, revision: 1 });
+  const next = (await run({ action: 'privateShare', ledgerId, revision: 1 })).data;
+  assert.equal(created, 3);
+  assert.notEqual(next.shareToken, first.shareToken);
+  assert.equal((await run({ action: 'authorizeInvitation', token: first.shareToken }, '接收者')).code, 'SHARE');
+  const mismatch = await run({ action: 'authorizeInvitation', token: next.shareToken, proof: { activity: first.activityId } }, '新接收者');
+  assert.equal(mismatch.diagnosticReason, 'activity-record-mismatch');
 });

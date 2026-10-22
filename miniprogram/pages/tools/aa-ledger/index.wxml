@@ -24,6 +24,7 @@
   </view>
   <view class="invitation-unavailable" wx:if="{{invitationUnavailable && !loading}}"><image src="/assets/icons/invitation-unavailable.svg" class="invitation-unavailable-icon" mode="aspectFit" /><view>{{invitationMessage}}</view></view>
   <view class="error" wx:if="{{error && !invitationUnavailable}}">{{error}}</view>
+
   <view class="loading-state" wx:if="{{loading && !joining}}" role="status" aria-label="正在加载账本"><view class="loading-heading"><view class="loading-spinner"></view><text>{{readOnly && !memberView ? '打开结算单' : '打开账本'}}</text></view><view class="loading-skeleton"><view class="skeleton-line skeleton-title"></view><view class="skeleton-line skeleton-amount"></view><view class="skeleton-divider"></view><view class="skeleton-line"></view><view class="skeleton-line skeleton-short"></view></view></view>
   <button class="button button-secondary" wx:if="{{blocked && !loading && !invitationUnavailable}}" bindtap="onRetry">重新加载</button>
   <button class="button button-secondary" wx:if="{{conflict}}" bindtap="onReloadCloud">重新打开账本</button>
@@ -113,9 +114,12 @@
 
   <view class="detail-mask" wx:if="{{claimPanel}}" bindtap="onClaimClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove">
     <view class="detail-heading">你是哪位？</view><view class="claim-book-title">{{title}}</view>
+    <button class="claim-avatar-picker" open-type="chooseAvatar" bindchooseavatar="onProfileAvatar" disabled="{{busy || profileSaving}}" aria-label="选择加入账本使用的头像"><image wx:if="{{avatarDraft || profile.avatar}}" src="{{avatarDraft || profile.avatar}}" mode="aspectFill" binderror="onProfileImageError" /><view wx:else class="claim-avatar-empty">＋</view><view><text>{{avatarDraft || profile.avatar ? '更换头像' : '选择头像'}}</text><text class="claim-avatar-hint">方便大家认出你</text></view></button>
+    <view class="error" wx:if="{{profileError}}">{{profileError}}</view>
+    <view class="claim-nickname-field"><text>昵称</text><input type="nickname" maxlength="10" value="{{nicknameInput}}" bindinput="onProfileNickname" bindblur="onProfileNickname" bindnicknamereview="onNicknameReview" disabled="{{busy || profileSaving}}" placeholder="使用微信昵称或自己填写" hold-keyboard /></view>
     <scroll-view class="detail-scroll" scroll-y><radio-group bindchange="onClaimSelect"><label class="claim-option {{item.bound ? 'claim-taken' : ''}}" wx:for="{{claimChoices}}" wx:key="index"><radio value="{{item.index}}" checked="{{claimIndex === item.index}}" disabled="{{item.bound || busy}}" color="#b94f2b" /><image wx:if="{{memberAvatars[item.index]}}" class="member-avatar" src="{{memberAvatars[item.index]}}" mode="aspectFill" /><text wx:else class="member-avatar member-avatar-fallback">{{item.name[0]}}</text><view class="claim-person"><text>{{item.name}}</text><text wx:if="{{item.group}}" class="claim-group">{{item.group}}</text></view><text wx:if="{{item.bound}}" class="claim-status">已加入</text></label></radio-group></scroll-view>
     <view class="error" wx:if="{{claimError}}">{{claimError}}</view><view class="claim-help">名单里没有你？请联系记账人添加</view>
-    <button class="button button-primary wide" disabled="{{claimIndex < 0 || busy}}" loading="{{busy}}" bindtap="onClaimSubmit">{{claimName ? '以「' + claimName + '」的身份加入' : '选择自己后加入'}}</button>
+    <button class="button button-primary wide" disabled="{{claimIndex < 0 || busy || (!avatarDraft && !profile.avatar)}}" loading="{{busy}}" bindtap="onClaimSubmit">{{claimName ? '以「' + claimName + '」的身份加入' : '选择自己后加入'}}</button>
   </view></view>
 
   <view class="add-bar" wx:if="{{!listMode && ready && !readOnly && !editing && !configuring && tab === 'expenses' && !loading && !blocked}}"><button class="button button-primary" disabled="{{busy}}" bindtap="onAdd">＋ 记一笔</button></view>

@@ -1,23 +1,38 @@
-<view class="page-shell">
-  <view class="page-title">测试账本</view>
-  <view class="page-description">只管理本页面创建的测试数据</view>
-  <view class="tool-error" wx:if="{{error}}">{{error}}</view>
+<view class="page-shell developer-page">
+  <view class="dev-header"><view><view class="page-title">开发者工具</view><view class="dev-subtitle">测试流程 · 数据管理</view></view><button class="quiet-button" disabled="{{busy}}" bindtap="refresh">刷新</button></view>
+  <view class="notice error-notice" wx:if="{{error}}">{{error}}</view>
+  <view class="notice" wx:if="{{resetNotice}}">{{resetNotice}}</view>
+  <button wx:if="{{cacheClearFailed}}" class="button button-secondary" bindtap="onRetryClearCache">重试清理本地缓存</button>
+  <view class="loading-text" wx:if="{{busy}}">正在处理…</view>
   <view class="surface access" wx:if="{{checked && !allowed}}">
     <view class="section-heading">尚未开通开发者权限</view>
-    <view class="helper-text">在 aaLedger 云函数环境变量中添加 DEVELOPER_OPENIDS，值为当前微信账号的 OpenID。多个账号用英文逗号分隔。</view>
-    <button class="button button-secondary wide" bindtap="onCopyIdentity">复制当前账号 OpenID</button>
+    <view class="helper-text">将当前账号的 OpenID 加入云函数 DEVELOPER_OPENIDS 白名单后使用。</view>
+    <button class="button button-secondary wide" bindtap="onCopyIdentity">复制我的 OpenID</button>
   </view>
   <block wx:if="{{allowed}}">
-    <button class="button button-primary wide" disabled="{{busy}}" loading="{{busy}}" bindtap="onSeed">创建两本测试账本</button>
-    <view class="helper-text">个人 AA、分组 AA 各一本，含支出与受邀成员；重复点击不会覆盖已有测试记录。</view>
+    <view class="identity-bar"><text class="status-dot"></text><text>开发者本人</text><button class="quiet-button" bindtap="onCopyIdentity">复制 OpenID</button></view>
+    <view class="section-top"><view class="section-heading">测试账本</view><text class="section-caption">{{books.length}} / 2 本</text></view>
+    <view class="helper-text section-note">个人 AA、分组 AA 各一本，每次随机生成成员和支出。</view>
+    <view class="empty-state" wx:if="{{!books.length}}"><view class="empty-title">准备一组测试数据</view><view class="helper-text">随机场景、成员与支出，创建后即可测试邀请和结算。</view></view>
     <view class="surface test-book" wx:for="{{books}}" wx:key="id">
-      <view class="section-heading">{{item.title}}</view>
-      <view class="helper-text">{{item.members}} 人 · {{item.expenses}} 笔 · {{item.bindings}} 个绑定 · {{item.visitors}} 位游客</view>
-      <view class="helper-text">{{item.inviting ? '邀请已开启' : '邀请未开启'}}</view>
-      <view class="actions"><button class="button button-secondary" data-id="{{item.id}}" disabled="{{busy}}" bindtap="onOpenBook">打开账本</button><button class="button button-secondary" data-id="{{item.id}}" disabled="{{busy}}" bindtap="onReset">重置测试流程</button></view>
+      <view class="book-top"><view class="book-title">{{item.title}}</view><text class="invite-tag {{item.inviting ? 'enabled' : ''}}">{{item.inviting ? '邀请中' : '未邀请'}}</text></view>
+      <view class="book-metrics"><view><text class="metric-number">{{item.members}}</text><text>成员</text></view><view><text class="metric-number">{{item.expenses}}</text><text>支出</text></view><view><text class="metric-number">{{item.bindings}}</text><text>绑定</text></view><view><text class="metric-number">{{item.visitors}}</text><text>游客</text></view></view>
+      <view class="actions"><button class="button button-secondary" data-id="{{item.id}}" disabled="{{busy}}" bindtap="onReset">重置测试流程</button><button class="button open-book" data-id="{{item.id}}" disabled="{{busy}}" bindtap="onOpenBook">打开账本</button></view>
     </view>
-    <button class="button button-secondary wide" disabled="{{busy || !books.length}}" bindtap="onClear">清理测试账本</button>
-    <view class="helper-text">不清理微信隐私授权，也不删除头像、昵称等账号资料。</view>
+    <view class="test-actions"><button class="button button-secondary" disabled="{{busy}}" bindtap="onSeed">{{books.length ? '重新随机生成' : '随机创建两本账本'}}</button><button class="quiet-button" disabled="{{busy || !books.length}}" bindtap="onClear">清理测试账本</button></view>
+    <view class="section-top reset-heading"><view class="section-heading">我的数据</view><text class="section-caption">仅限本人</text></view>
+    <view class="surface reset-panel">
+      <view class="book-title">重置我的数据</view>
+      <view class="helper-text">清空头像昵称、自建账本及本机缓存和工具记录。</view>
+      <view class="preserved-note">在别人账本中的数据、绑定和访问权限保留。</view>
+      <button class="button button-secondary wide" disabled="{{busy}}" bindtap="onPreviewUser">{{userPreview ? '重新查看重置范围' : '查看我的资料与重置范围'}}</button>
+      <view class="user-preview" wx:if="{{userPreview}}">
+        <view class="profile-row"><image wx:if="{{userPreview.avatar}}" class="user-avatar" src="{{userPreview.avatar}}" mode="aspectFill" /><view wx:else class="avatar-placeholder">我</view><view><view class="book-title">{{userPreview.nickname || '未填写昵称'}}</view><view class="helper-text">当前微信账号</view></view></view>
+        <view class="scope-title">将删除我创建的 {{userPreview.ownBooks.length}} 本账本</view>
+        <view class="scope-book" wx:for="{{userPreview.ownBooks}}" wx:key="id">{{item.title}}</view>
+        <view class="helper-text">包含正式账本，操作无法恢复。微信隐私授权不受影响。</view>
+        <button class="button reset-button wide" disabled="{{busy}}" bindtap="onResetUser">重置我的数据并清空缓存</button>
+      </view>
+    </view>
   </block>
-  <button class="button button-secondary wide" disabled="{{busy}}" bindtap="refresh">{{busy ? '加载中' : '刷新'}}</button>
 </view>

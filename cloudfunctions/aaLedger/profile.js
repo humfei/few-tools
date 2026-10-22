@@ -10,6 +10,19 @@ async function readProfile(db, id) {
   }
 }
 
+// 身份只取自云函数上下文；旧账号再次使用时自动补齐，不能从哈希反推。
+async function ensureProfileIdentity(db, openid) {
+  const id = crypto.createHash('sha256').update(openid).digest('hex');
+  if ((await readProfile(db, id)).openid === openid) return;
+  await db.runTransaction(async tx => {
+    const profile = await readProfile(tx, id);
+    if (profile.openid === openid) return;
+    const next = { ...profile, openid };
+    delete next._id;
+    await tx.collection('aa_data').doc(`profile_${id}`).set({ data: next });
+  });
+}
+
 async function profileView(profile, cloud) {
   let avatar = '';
   if (profile.avatarFile && cloud && cloud.getTempFileURL) {
@@ -17,7 +30,7 @@ async function profileView(profile, cloud) {
     const file = result.fileList && result.fileList[0];
     if (file && file.tempFileURL) avatar = file.tempFileURL;
   }
-  return { nickname: profile.nickname || '', avatar };
+  return { nickname: profile.nickname || '', avatar, ...(profile.resetAt ? { resetAt: profile.resetAt } : {}) };
 }
 
 async function saveProfile(db, id, event, cloud) {
@@ -38,7 +51,7 @@ async function saveProfile(db, id, event, cloud) {
   }
   const saved = await db.runTransaction(async (tx) => {
     const previous = await readProfile(tx, id);
-    const profile = { nickname, avatarFile: avatarFile || previous.avatarFile || '', updatedAt: Date.now() };
+    const profile = { nickname, avatarFile: avatarFile || previous.avatarFile || '', updatedAt: Date.now(), ...(previous.resetAt ? { resetAt: previous.resetAt } : {}), ...(previous.openid ? { openid: previous.openid } : {}) };
     await tx.collection('aa_data').doc(`profile_${id}`).set({ data: profile });
     return profile;
   });
@@ -64,4 +77,4 @@ async function memberAvatars(db, state, hidden, cloud) {
   return avatars;
 }
 
-module.exports = { readProfile, profileView, saveProfile, memberAvatars };
+module.exports = { readProfile, profileView, saveProfile, memberAvatars, ensureProfileIdentity };

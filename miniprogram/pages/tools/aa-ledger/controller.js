@@ -61,6 +61,7 @@ module.exports = (wx, settlementPage = false) => ({
         if (options.invite && options.share) {
           const choices = await this.cloudRequest('joinOptions', { token: options.share });
           if (!choices.bound) {
+            this.setData({ profile: choices.profile || {}, nicknameInput: choices.profile?.nickname || '', avatarDraft: '', profileError: '' });
             this.setData({ title: choices.title, identity: { status: 'unclaimed' }, claimChoices: choices.members, memberAvatars: choices.avatars || {}, claimRevision: choices.revision, claimPanel: true, claimIndex: -1, claimName: '', claimError: '', invitationProfile: false, ready: false, loading: false });
             return;
           }
@@ -170,6 +171,7 @@ module.exports = (wx, settlementPage = false) => ({
     this.setData({ busy: true, error: '' });
     try {
       const result = await this.cloudRequest('joinOptions', { token: this.options.share });
+      this.setData({ profile: result.profile || {}, nicknameInput: result.profile?.nickname || '', avatarDraft: '', profileError: '' });
       this.setData({ claimChoices: result.members, memberAvatars: result.avatars || {}, claimRevision: result.revision, claimPanel: true, identityPanel: false, claimIndex: -1, claimName: '', claimError: '' });
     } catch (error) { this.setData({ error: error.message }); }
     finally { this.setData({ busy: false }); }
@@ -269,8 +271,16 @@ module.exports = (wx, settlementPage = false) => ({
   },
   async onClaimSubmit() {
     if (this.data.busy || !this.data.readOnly || this.data.claimIndex < 0 || ['confirmed', 'owner'].includes(this.data.identity.status)) return;
-    this.setData({ busy: true, error: '', claimError: '' });
+    if (!this.data.avatarDraft && !this.data.profile.avatar) { this.setData({ claimError: '请先选择头像，方便大家认出你' }); return; }
+    const nickname = (this.data.nicknameInput || '').trim() || this.data.claimName.slice(0, 10);
+    if (!nickname || nickname.length > 10 || this.data.nicknameValid === false) { this.setData({ claimError: '昵称请填写 1–10 字' }); return; }
+    this.setData({ busy: true, joining: true, error: '', claimError: '' });
     try {
+      if (this.data.avatarDraft || nickname !== this.data.profile.nickname) {
+        this.setData({ nicknameInput: nickname });
+        await profileMethods(wx).onProfileSave.call(this);
+        if (this.data.profileError || !this.data.profile.avatar) { this.setData({ claimError: this.data.profileError || '头像未保存成功，请重试' }); return; }
+      }
       const result = await this.cloudRequest('joinMember', { token: this.options.share, index: this.data.claimIndex, revision: this.data.claimRevision });
       this.setData({ claimPanel: false, identityPanel: false });
       await this.onLoad({ member: result.memberBook });
@@ -281,7 +291,7 @@ module.exports = (wx, settlementPage = false) => ({
       }
       this.setData({ claimError: error.message, claimPanel: true });
     }
-    finally { this.setData({ busy: false }); }
+    finally { this.setData({ busy: false, joining: false }); }
   },
   async onBindingsOpen() {
     if (this.data.busy || this.data.bindingsLoading || this.data.readOnly) return;
@@ -333,7 +343,9 @@ module.exports = (wx, settlementPage = false) => ({
     const title = this.ledger.title;
     const cache = this.invitationCache;
     // 仅在当前账本页面短期复用；重载或停止邀请后重新获取，避免跨账号复用。
+
     const reusable = cache && cache.ledgerId === ledgerId && cache.shareToken === this.data.shareToken && cache.expiresAt > Date.now();
+
     if (reusable && this.invitationCover && this.invitationCover.title === title) {
       this.setData({ shareReady: true, shareImage: this.invitationCover.imageUrl, shareError: '' });
       return;
@@ -347,8 +359,9 @@ module.exports = (wx, settlementPage = false) => ({
       if (this.invitationEpoch !== epoch || this.ledgerId !== ledgerId) return;
       if (!reusable) await preparePrivateShare(wx, result.activityId);
       if (this.invitationEpoch !== epoch || this.ledgerId !== ledgerId) return;
+
       this.invitationCover = { title, imageUrl };
-      this.invitationCache = { ...result, ledgerId, expiresAt: reusable ? cache.expiresAt : Date.now() + 10 * 60 * 1000 };
+      this.invitationCache = { ...result, ledgerId, expiresAt: reusable ? cache.expiresAt : Math.min(Date.now() + 10 * 60 * 1000, result.expiresAt ? result.expiresAt - 120000 : Date.now()) };
       this.setData({ shareToken: result.shareToken, shareImage: imageUrl, shareReady: true });
     } catch (error) {
       if (this.invitationEpoch !== epoch) return;

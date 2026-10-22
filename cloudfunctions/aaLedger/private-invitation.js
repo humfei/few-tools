@@ -1,7 +1,7 @@
 const https = require('node:https');
 const crypto = require('node:crypto');
 const APPID = 'wx0000000000000000';
-const denied = () => Object.assign(new Error('请打开记账人直接发送给你或所在群的邀请'), { code: 'PRIVATE' });
+const denied = (reason = 'proof-invalid') => { return Object.assign(new Error('邀请验证未通过，请从记账人发送的卡片重试'), { code: 'PRIVATE', diagnosticReason: reason }); };
 
 function request(path, params, body) {
   return new Promise((resolve, reject) => {
@@ -13,13 +13,14 @@ function request(path, params, body) {
       res.on('end', () => {
         try {
           const value = JSON.parse(data);
+
           if (res.statusCode !== 200 || value.errcode) throw new Error();
           resolve(value);
         } catch (_) { reject(new Error('微信邀请验证暂不可用，请稍后重试')); }
       });
     });
-    req.on('timeout', () => req.destroy());
-    req.on('error', () => reject(new Error('微信邀请验证暂不可用，请稍后重试')));
+    req.on('timeout', () => { req.destroy(); });
+    req.on('error', () => { reject(new Error('微信邀请验证暂不可用，请稍后重试')); });
     req.end(body ? JSON.stringify(body) : undefined);
   });
 }
@@ -43,18 +44,45 @@ function createPrivateInvitation(call = request, secret = () => process.env.WECH
       }
       const result = await call('/cgi-bin/message/wxopen/activityid/create', { access_token: token, openid });
       if (!result.activity_id) throw new Error('微信邀请创建失败');
-      return { activityId: result.activity_id };
+      const createdAt = Date.now();
+      const expiresAt = Number(result.expiration_time) * 1000;
+      if (!Number.isFinite(expiresAt) || expiresAt <= createdAt + 120000) throw new Error('微信邀请有效期异常，请稍后重试');
+
+      // 优先采用接口返回的有效期，同时不超过私密消息指南的七天分享窗口。
+      return { activityId: result.activity_id, createdAt, expiresAt: Math.min(expiresAt, createdAt + 7 * 86400000), verifyUntil: createdAt + 120 * 86400000 };
     },
     async verify(proof, openid) {
       if (!proof || !['code', 'encryptedData', 'iv'].every(key => typeof proof[key] === 'string' && proof[key].length > 0 && proof[key].length < 8192)) throw denied();
       const session = await call('/sns/jscode2session', { appid: APPID, secret: credential(), js_code: proof.code, grant_type: 'authorization_code' });
-      if (session.openid !== openid || !session.session_key) throw denied();
+
+      if (session.openid !== openid) throw denied('session-identity');
+      if (!session.session_key) throw denied('session-key-missing');
+
+      let plaintext;
       try {
         const decipher = crypto.createDecipheriv('aes-128-cbc', Buffer.from(session.session_key, 'base64'), Buffer.from(proof.iv, 'base64'));
-        const data = JSON.parse(Buffer.concat([decipher.update(Buffer.from(proof.encryptedData, 'base64')), decipher.final()]).toString('utf8'));
-        if (!data.watermark || data.watermark.appid !== APPID || typeof data.activity_id !== 'string' || !data.activity_id) throw denied();
-        return data.activity_id;
-      } catch (_) { throw denied(); }
+        plaintext = Buffer.concat([decipher.update(Buffer.from(proof.encryptedData, 'base64')), decipher.final()]).toString('utf8');
+      } catch (_) { throw denied('decrypt-failed'); }
+
+      let data;
+      try { data = JSON.parse(plaintext); } catch (_) {
+        // authPrivateMessage 返回的是加密的原始 activityId，并不承诺用户资料 JSON 结构。
+        // 不修剪或改写明文；调用方必须继续精确核对服务端活动记录、账本和邀请 token。
+        if (!plaintext || plaintext.length > 1024 || /[\s\u0000-\u001f\u007f-\u009f\ufffd{}\[\]"]/.test(plaintext)) throw denied('payload-json');
+
+        return plaintext;
+      }
+      if (typeof data === 'string' && data.length > 0 && data.length <= 1024 && !/[\s\u0000-\u001f\u007f-\u009f\ufffd]/.test(data)) {
+        return data;
+      }
+
+      if (!data || !data.watermark) throw denied('watermark-missing');
+      if (data.watermark.appid !== APPID) throw denied('watermark-appid');
+      const activityId = data.activity_id || data.activityId;
+      if (data.activity_id && data.activityId && data.activity_id !== data.activityId) throw denied('activity-conflicting');
+      if (typeof activityId !== 'string' || !activityId) throw denied('activity-missing');
+
+      return activityId;
     },
   };
 }

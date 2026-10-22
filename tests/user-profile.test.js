@@ -71,7 +71,7 @@ test('资料缓存跨页面复用，保存后清除并回读，过期重新加�
   await page().loadProfile();
   const p = page();
   await p.loadProfile();
-  assert.deepEqual(calls, ['getProfile']);
+  assert.deepEqual(calls, ['getProfile', 'getProfileReset']);
   assert.equal(p.data.profile.nickname, '小林');
   p.onProfileOpen();
   p.onProfileNickname({ detail: { value: '小李' } });
@@ -79,14 +79,26 @@ test('资料缓存跨页面复用，保存后清除并回读，过期重新加�
   assert.equal(p.data.nicknameInput, '小李');
   await p.onProfileSave();
   assert.equal(removed, 1);
-  assert.deepEqual(calls, ['getProfile', 'saveProfile', 'getProfile']);
+  assert.deepEqual(calls, ['getProfile', 'getProfileReset', 'saveProfile', 'getProfile']);
   const next = page();
   await next.loadProfile();
   assert.equal(next.data.profile.nickname, '小李');
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 5);
   for (const cache of storage.values()) cache.savedAt = 0;
   await page().loadProfile();
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 6);
+});
+
+test('云端重置资料后缓存失效并读取空资料', async () => {
+  let cache = { savedAt: Date.now(), profile: { nickname: '旧昵称', avatar: 'old' } };
+  const api = {
+    getStorageSync() { return cache; }, setStorageSync(key, value) { cache = value; }, removeStorageSync() { cache = null; },
+    cloud: { init() {}, async callFunction({ data }) { return { result: { ok: true, data: data.action === 'getProfileReset' ? { resetAt: 123 } : { nickname: '', avatar: '', resetAt: 123 } } }; } },
+  };
+  const page = { ...profileMethods(api), data: { profile: {} }, setData(value) { Object.assign(this.data, value); } };
+  await page.loadProfile();
+  assert.equal(page.data.profile.nickname, '');
+  assert.equal(cache.profile.resetAt, 123);
 });
 
 test('保存失败保留缓存，保存成功但回读失败使用保存结果且不缓存旧资料', async () => {
