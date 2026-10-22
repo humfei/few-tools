@@ -1,4 +1,5 @@
 const { checkImage } = require('./content-safety');
+const { developerAction } = require('./developer');
 const { shareLedger } = require('./share-ledger');
 const { readProfile, profileView, saveProfile, memberAvatars } = require('./profile');
 const crypto = require('node:crypto');
@@ -42,6 +43,7 @@ function createHandler(db, cloud, privateInvitation = createPrivateInvitation())
   return async (event = {}, context = {}) => {
     try {
       if (context.APPID !== APPID || !context.OPENID) fail('AUTH', '请从几样工具小程序打开');
+      if (typeof event.action === 'string' && event.action.startsWith('developer')) return { ok: true, data: await developerAction(db, event, context, read, bookSummary) };
       if (event.action === 'checkImage') return { ok: true, data: await checkImage(event, context, cloud) };
       const owner = hash(context.OPENID);
       if (event.action === 'getProfile') return { ok: true, data: await profileView(await readProfile(db, owner), cloud) };

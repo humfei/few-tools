@@ -1,0 +1,23 @@
+<view class="page-shell">
+  <view class="page-title">测试账本</view>
+  <view class="page-description">只管理本页面创建的测试数据</view>
+  <view class="tool-error" wx:if="{{error}}">{{error}}</view>
+  <view class="surface access" wx:if="{{checked && !allowed}}">
+    <view class="section-heading">尚未开通开发者权限</view>
+    <view class="helper-text">在 aaLedger 云函数环境变量中添加 DEVELOPER_OPENIDS，值为当前微信账号的 OpenID。多个账号用英文逗号分隔。</view>
+    <button class="button button-secondary wide" bindtap="onCopyIdentity">复制当前账号 OpenID</button>
+  </view>
+  <block wx:if="{{allowed}}">
+    <button class="button button-primary wide" disabled="{{busy}}" loading="{{busy}}" bindtap="onSeed">创建两本测试账本</button>
+    <view class="helper-text">个人 AA、分组 AA 各一本，含支出与受邀成员；重复点击不会覆盖已有测试记录。</view>
+    <view class="surface test-book" wx:for="{{books}}" wx:key="id">
+      <view class="section-heading">{{item.title}}</view>
+      <view class="helper-text">{{item.members}} 人 · {{item.expenses}} 笔 · {{item.bindings}} 个绑定 · {{item.visitors}} 位游客</view>
+      <view class="helper-text">{{item.inviting ? '邀请已开启' : '邀请未开启'}}</view>
+      <view class="actions"><button class="button button-secondary" data-id="{{item.id}}" disabled="{{busy}}" bindtap="onOpenBook">打开账本</button><button class="button button-secondary" data-id="{{item.id}}" disabled="{{busy}}" bindtap="onReset">重置测试流程</button></view>
+    </view>
+    <button class="button button-secondary wide" disabled="{{busy || !books.length}}" bindtap="onClear">清理测试账本</button>
+    <view class="helper-text">不清理微信隐私授权，也不删除头像、昵称等账号资料。</view>
+  </block>
+  <button class="button button-secondary wide" disabled="{{busy}}" bindtap="refresh">{{busy ? '加载中' : '刷新'}}</button>
+</view>

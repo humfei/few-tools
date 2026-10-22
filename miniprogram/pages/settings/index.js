@@ -3,10 +3,12 @@ const { tools } = require('../../config/tools');
 const { RECORDS, inspectStorage, clearRecords } = require('../../utils/storage-manager');
 const { formatBytes } = require('../../utils/image-compressor');
 const { profileMethods } = require('../../utils/user-profile');
+const { request } = require('../../utils/aa-cloud');
 
 Page({
   ...profileMethods(wx),
   data: {
+    showDeveloper: false,
     profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true,
     appInfo: APP_INFO, version: APP_INFO.version, section: '', error: '', storageReady: false, busy: false,
     records: [], used: '', limit: '', percent: 0, otherCount: 0,
@@ -21,9 +23,21 @@ Page({
   },
   onShow() {
     this.refreshStorage();
-    if (!this.data.profileEditing && !this.data.profileSaving) return this.loadProfile();
+    return Promise.all([
+      this.refreshDeveloperAccess(),
+      !this.data.profileEditing && !this.data.profileSaving ? this.loadProfile() : Promise.resolve(),
+    ]);
+  },
+  async refreshDeveloperAccess() {
+    const check = this.developerCheck = (this.developerCheck || 0) + 1;
+    this.setData({ showDeveloper: false });
+    try {
+      const access = await request(wx, 'developerAccess');
+      if (check === this.developerCheck) this.setData({ showDeveloper: access.allowed === true });
+    } catch (error) { /* 未部署、未授权或网络异常时保持入口隐藏。 */ }
   },
   onToolOrder() { wx.navigateTo({ url: '/pages/tool-order/index', fail: () => wx.showToast({ title: '打开失败，请重试', icon: 'none' }) }); },
+  onDeveloper() { if (this.data.showDeveloper) wx.navigateTo({ url: '/pages/developer/index' }); },
   refreshStorage() {
     try {
       const report = inspectStorage(wx);

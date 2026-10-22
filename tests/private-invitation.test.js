@@ -47,3 +47,27 @@ test('私密分享配置成功才可分享，验证先登录且上传加密凭�
   await assert.rejects(authorizeInvitation({}, async () => ({ authorized: false }), 'token'), { code: 'PRIVATE' });
   await authorizeInvitation({}, async () => ({ authorized: true }), 'token');
 });
+
+
+test('邀请凭证兼容冷启动和前台入口，普通入口不复用旧卡片，异步期间保留本次凭证', async () => {
+  const { rememberEntry, invitationTicket } = require('../miniprogram/utils/invitation-entry');
+  const launch = { query: { share: 'token' }, shareTicket: 'launch-ticket' };
+  try {
+    rememberEntry(null);
+    assert.equal(invitationTicket({ getEnterOptionsSync: () => ({}), getLaunchOptionsSync: () => launch }, 'token'), 'launch-ticket');
+    rememberEntry({ query: { share: 'token' }, shareTicket: 'show-ticket' });
+    assert.equal(invitationTicket({ getEnterOptionsSync: () => ({}) }, 'token'), 'show-ticket');
+    assert.equal(invitationTicket({ getEnterOptionsSync: () => ({}) }, 'another'), '');
+    rememberEntry({ query: {}, scene: 1001 });
+    assert.equal(invitationTicket({ getEnterOptionsSync: () => ({}), getLaunchOptionsSync: () => launch }, 'token'), '');
+    rememberEntry(launch);
+    let ticket;
+    await authorizeInvitation({
+      getEnterOptionsSync: () => ({}),
+      login(o) { o.success({ code: 'code' }); },
+      authPrivateMessage(o) { ticket = o.shareTicket; o.success({ valid: true, encryptedData: 'cipher', iv: 'iv' }); },
+    }, async (_, payload) => { rememberEntry({ query: {} }); return { authorized: !!payload.proof }; }, 'token');
+    assert.equal(ticket, 'launch-ticket');
+    await assert.rejects(authorizeInvitation({}, async () => ({ authorized: false }), 'token'), { code: 'PRIVATE' });
+  } finally { rememberEntry(null); }
+});

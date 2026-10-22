@@ -1442,3 +1442,45 @@ test('私密配置失败不缓存，重试可恢复，迟到结果不能覆盖�
   await loading;
   assert.equal(p.data.shareReady, false);
 });
+
+
+test('开发者工具仅白名单可写且仅操作标记测试账本，重置撤销访问且保留正式账本', async () => {
+  const before = process.env.DEVELOPER_OPENIDS;
+  process.env.DEVELOPER_OPENIDS = '开发者';
+  try {
+    const db = database();
+    const handle = createHandler(db);
+    const run = (event, user = '开发者') => handle(event, context(user));
+    assert.equal((await run({ action: 'developerAccess' }, '普通用户')).data.allowed, false);
+    assert.equal((await run({ action: 'developerSeed', OPENID: '开发者' }, '普通用户')).code, 'AUTH');
+    await run({ action: 'save', ledgerId: 'normal-book', ledger: ledger(), revision: 0, requestId: 'normal-save' });
+    assert.equal((await run({ action: 'developerSeed' })).data.changed, 2);
+    assert.equal((await run({ action: 'developerSeed' })).data.changed, 0);
+    let books = (await run({ action: 'developerList' })).data.books;
+    assert.equal(books.length, 2);
+    assert.equal((await run({ action: 'developerReset', ledgerId: 'normal-book' })).code, 'INVALID');
+    const testBook = books[0];
+    const token = (await run({ action: 'share', ledgerId: testBook.id, revision: testBook.revision })).data.shareToken;
+    assert.equal((await run({ action: 'joinMember', token, index: 1, revision: testBook.revision }, '测试者')).ok, true);
+    assert.equal((await run({ action: 'list' }, '测试者')).data.books.length, 1);
+    await run({ action: 'developerReset', ledgerId: testBook.id });
+    assert.equal((await run({ action: 'list' }, '测试者')).data.books.length, 0);
+    assert.equal((await run({ action: 'viewInvitation', token }, '测试者')).code, 'SHARE');
+    const reset = (await run({ action: 'load', ledgerId: testBook.id })).data;
+    assert.equal(reset.ledger.expenses.length, 2);
+    assert.equal(reset.memberIndex, 0);
+    assert.equal((await run({ action: 'save', ledgerId: testBook.id, ledger: reset.ledger, revision: testBook.revision, requestId: 'stale-test' })).code, 'CONFLICT');
+    assert.equal((await run({ action: 'developerClear' })).data.changed, 2);
+    assert.equal((await run({ action: 'developerList' })).data.books.length, 0);
+    assert.equal((await run({ action: 'load', ledgerId: 'normal-book' })).data.ledger.title, ledger().title);
+    assert.equal((await run({ action: 'developerSeed' })).data.changed, 2);
+    assert.equal((await run({ action: 'viewInvitation', token }, '测试者')).code, 'SHARE');
+    // 测试 ID 即使被普通建账占用，也不能被开发者工具覆盖。
+    const other = createHandler(database());
+    await other({ action: 'save', ledgerId: 'devtest-personal', ledger: ledger(), revision: 0, requestId: 'collision-test' }, context('开发者'));
+    assert.equal((await other({ action: 'developerSeed' }, context('开发者'))).code, 'INVALID');
+  } finally {
+    if (before === undefined) delete process.env.DEVELOPER_OPENIDS;
+    else process.env.DEVELOPER_OPENIDS = before;
+  }
+});

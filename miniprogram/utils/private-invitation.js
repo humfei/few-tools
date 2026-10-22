@@ -1,3 +1,5 @@
+const { invitationTicket } = require('./invitation-entry');
+
 function invoke(wx, name, options = {}) {
   return new Promise((resolve, reject) => {
     if (typeof wx[name] !== 'function') { reject(new Error('请更新微信后使用私密邀请')); return; }
@@ -9,12 +11,13 @@ function invoke(wx, name, options = {}) {
 }
 
 async function authorizeInvitation(wx, request, token) {
+  // 在异步请求前取本次入口，避免返回前台或登录期间入口被更新。
+  const shareTicket = invitationTicket(wx, token);
   const status = await request('authorizeInvitation', { token });
   if (status.authorized) return;
-  const entry = wx.getEnterOptionsSync ? wx.getEnterOptionsSync() : {};
-  if (!entry.shareTicket) throw Object.assign(new Error('请打开记账人直接发送给你或所在群的邀请'), { code: 'PRIVATE' });
+  if (!shareTicket) throw Object.assign(new Error('未获取到邀请凭证，请退出小程序后，从记账人新发送的邀请卡片重新进入'), { code: 'PRIVATE' });
   const login = await invoke(wx, 'login');
-  const proof = await invoke(wx, 'authPrivateMessage', { shareTicket: entry.shareTicket });
+  const proof = await invoke(wx, 'authPrivateMessage', { shareTicket });
   if (!proof.valid) throw Object.assign(new Error('这条邀请不是直接发送给你的，请联系记账人'), { code: 'PRIVATE' });
   await request('authorizeInvitation', { token, proof: { code: login.code, encryptedData: proof.encryptedData, iv: proof.iv } });
 }

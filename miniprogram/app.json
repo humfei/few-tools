@@ -8,6 +8,7 @@
     "pages/tools/random-choice/index",
     "pages/tools/date-calculator/index",
     "pages/settings/index",
+    "pages/developer/index",
     "pages/filing/index",
     "pages/tool-order/index",
     "pages/tools/image-compressor/index"

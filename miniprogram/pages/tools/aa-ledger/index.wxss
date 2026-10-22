@@ -411,9 +411,13 @@ button.identity-save { margin-top: 28rpx; width: 100%; }
 .transfer-amount { white-space: nowrap; word-break: normal; overflow-wrap: normal; text-align: right; line-height: 1.5; font-weight: 600; color: var(--night-accent, #b94f2b); }
 button.transfer-edit { flex: 0 0 40rpx; width: 40rpx; min-width: 0; margin: 0; padding: 0; line-height: 40rpx; background: transparent; color: var(--night-secondary, #827e74); font-size: 30rpx; }
 .transfer-paid { color: var(--night-success, #557b57); font-size: 24rpx; line-height: 1.4; }
-.transfer-direction { width: 48rpx; padding: 4rpx 0; text-align: center; color: var(--night-accent, #b94f2b); font-size: 28rpx; line-height: 1; }
+.transfer-direction { width: 48rpx; padding: 10rpx 0; text-align: center; color: var(--night-accent, #b94f2b); font-size: 32rpx; font-weight: 600; line-height: 1; }
 
 @media (prefers-color-scheme: dark) {
+  .receipt-transfer {
+    background: #51483c;
+  }
+
   .detail-panel, .member-dialog {
     background: #36322c;
     box-shadow: 0 0 0 1rpx #605749, 0 24rpx 80rpx rgba(0, 0, 0, .55);
