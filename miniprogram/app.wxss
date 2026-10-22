@@ -59,7 +59,7 @@ button.button {
 }
 
 button.button-primary {
-  background: var(--color-primary);
+  background: var(--night-action, var(--color-primary));
   color: #ffffff;
 }
 
@@ -69,8 +69,8 @@ button.button-secondary {
 }
 
 button.button[disabled] {
-  background: #e6e1d8;
-  color: #a39b8e;
+  background: var(--night-soft, #e6e1d8);
+  color: var(--night-muted, #a39b8e);
 }
 
 .button-pressed {

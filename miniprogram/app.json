@@ -14,12 +14,14 @@
   ],
   "window": {
     "navigationBarTitleText": "几样工具",
-    "navigationBarBackgroundColor": "#f4f1eb",
-    "navigationBarTextStyle": "black",
-    "backgroundColor": "#f4f1eb",
-    "backgroundTextStyle": "dark"
+    "navigationBarBackgroundColor": "@navigationBarBackgroundColor",
+    "navigationBarTextStyle": "@navigationBarTextStyle",
+    "backgroundColor": "@backgroundColor",
+    "backgroundTextStyle": "@backgroundTextStyle"
   },
   "style": "v2",
   "lazyCodeLoading": "requiredComponents",
-  "sitemapLocation": "sitemap.json"
+  "sitemapLocation": "sitemap.json",
+  "darkmode": true,
+  "themeLocation": "theme.json"
 }

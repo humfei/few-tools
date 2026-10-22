@@ -8,3 +8,43 @@ page {
   --color-border: #dfd9ce;
   --radius-card: 18rpx;
 }
+
+/* 使用系统主题实时切换；night 变量的回退值保留各页面原有日间配色。 */
+@media (prefers-color-scheme: dark) {
+  page {
+    --color-background: #1d1c19;
+    --color-surface: #272621;
+    --color-primary: #ee9a76;
+    --color-soft: #34312a;
+    --color-text: #eee8dd;
+    --color-muted: #afa699;
+    --color-border: #494337;
+    --night-background: #1d1c19;
+    --night-surface: #272621;
+    --night-field: #302d27;
+    --night-soft: #34312a;
+    --night-text: #eee8dd;
+    --night-secondary: #c8baa5;
+    --night-muted: #afa699;
+    --night-border: #494337;
+    --night-accent: #ee9a76;
+    --night-action: #a94b2e;
+    --night-accent-soft: #483329;
+    --night-success: #a0c39b;
+    --night-success-soft: #303c30;
+    --night-blue-soft: #2b3b45;
+    --loading-overlay: rgba(29, 28, 25, .88);
+    --panel-overlay: rgba(48, 45, 39, .96);
+  }
+
+  button.button-primary {
+    background: var(--night-action);
+  }
+
+  /* 只调整操作图标，不影响照片、头像及处理结果。 */
+  .settings-icon, .delete-icon, .member-action-image,
+  .member-dialog-close image, .invited-edit image, .visitor-remove image,
+  .overview-icon image, .join-avatar-empty image, .invitation-unavailable-icon {
+    filter: brightness(1.8);
+  }
+}

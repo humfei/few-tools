@@ -1,0 +1,49 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { createPrivateInvitation } = require('../cloudfunctions/aaLedger/private-invitation');
+const { authorizeInvitation, preparePrivateShare } = require('../miniprogram/utils/private-invitation');
+
+test('私密邀请必须解密并核对可信微信身份和小程序标识', async () => {
+  const key = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(16);
+  const encrypt = data => {
+    const cipher = crypto.createCipheriv('aes-128-cbc', key, iv);
+    return Buffer.concat([cipher.update(JSON.stringify(data)), cipher.final()]).toString('base64');
+  };
+  const api = createPrivateInvitation(async () => ({ openid: '本人', session_key: key.toString('base64') }), () => 'test-secret');
+  const proof = { code: 'login', iv: iv.toString('base64'), encryptedData: encrypt({ activity_id: 'activity', watermark: { appid: 'wx0000000000000000' } }) };
+  assert.equal(await api.verify(proof, '本人'), 'activity');
+  await assert.rejects(api.verify(proof, '别人'), { code: 'PRIVATE' });
+  await assert.rejects(api.verify({ ...proof, encryptedData: encrypt({ activity_id: 'activity', watermark: { appid: '其他小程序' } }) }, '本人'), { code: 'PRIVATE' });
+  await assert.rejects(api.verify({ valid: true }, '本人'), { code: 'PRIVATE' });
+  await assert.rejects(createPrivateInvitation(undefined, () => '').create('本人'), { code: 'PRIVATE_CONFIG' });
+});
+
+test('创建私密活动指定分享者，复用服务端凭证但每次创建独立活动', async () => {
+  const calls = [];
+  const api = createPrivateInvitation(async (path, params, body) => {
+    calls.push({ path, params, body });
+    return body ? { access_token: 'server-token', expires_in: 7200 } : { activity_id: `activity-${calls.length}` };
+  }, () => 'test-secret');
+  const first = await api.create('记账人');
+  const second = await api.create('记账人');
+  assert.notEqual(first.activityId, second.activityId);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].params.openid, '记账人');
+});
+
+test('私密分享配置成功才可分享，验证先登录且上传加密凭证，失败不放行', async () => {
+  let configured;
+  await preparePrivateShare({ updateShareMenu(options) { configured = options; options.success(); } }, 'activity');
+  assert.equal(configured.isPrivateMessage, true);
+  assert.equal(configured.withShareTicket, true);
+  await assert.rejects(preparePrivateShare({}, 'activity'));
+  await assert.rejects(preparePrivateShare({ updateShareMenu(options) { options.fail({ errMsg: '开发者工具暂时不支持此 API 调试' }); } }, 'activity'), /请在手机微信中使用私密邀请/);
+  const calls = [];
+  const wx = { getEnterOptionsSync: () => ({ shareTicket: 'ticket' }), login(options) { calls.push('login'); options.success({ code: 'code' }); }, authPrivateMessage(options) { calls.push('verify'); options.success({ valid: true, encryptedData: 'cipher', iv: 'iv' }); } };
+  await authorizeInvitation(wx, async (_, payload) => { if (payload.proof) calls.push(payload.proof); return { authorized: !!payload.proof }; }, 'token');
+  assert.deepEqual(calls, ['login', 'verify', { code: 'code', encryptedData: 'cipher', iv: 'iv' }]);
+  await assert.rejects(authorizeInvitation({}, async () => ({ authorized: false }), 'token'), { code: 'PRIVATE' });
+  await authorizeInvitation({}, async () => ({ authorized: true }), 'token');
+});

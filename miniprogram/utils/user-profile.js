@@ -129,7 +129,7 @@ function profileMethods(api) {
     async onProfileSave() {
       if (this.data.profileSaving || this.data.profileLoading) return;
       const nickname = (this.data.nicknameInput || '').trim();
-      if (!nickname || nickname.length > 12 || this.data.nicknameValid === false) { this.setData({ profileError: '昵称请填写 1–12 字' }); return; }
+      if (!nickname || nickname.length > 10 || this.data.nicknameValid === false) { this.setData({ profileError: '昵称请填写 1–10 字' }); return; }
       this.profileRecovery = null;
       this.setData({ profileSaving: true, profileError: '' });
       try {

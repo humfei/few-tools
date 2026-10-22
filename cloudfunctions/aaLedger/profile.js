@@ -22,7 +22,7 @@ async function profileView(profile, cloud) {
 
 async function saveProfile(db, id, event, cloud) {
   const nickname = typeof event.nickname === 'string' ? event.nickname.trim() : '';
-  if (!nickname || nickname.length > 12) invalid('昵称请填写 1–12 字');
+  if (!nickname || nickname.length > 10) invalid('昵称请填写 1–10 字');
   let avatarFile;
   if (event.avatarData !== undefined) {
     if (typeof event.avatarData !== 'string' || event.avatarData.length > 360000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(event.avatarData)) invalid('头像文件无效，请重新选择');

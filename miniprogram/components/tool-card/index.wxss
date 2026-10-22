@@ -1,10 +1,10 @@
-button.tool-card { display: block; width: 100%; min-height: 220rpx; margin: 0; padding: 28rpx 20rpx; border: 1rpx solid #dfd9ce; border-radius: 20rpx; background: #fffdf8; text-align: left; line-height: 1.5; font-weight: normal; box-sizing: border-box; box-shadow: 0 5rpx 0 #e9e3d8; }
+button.tool-card { display: block; width: 100%; min-height: 220rpx; margin: 0; padding: 28rpx 20rpx; border: 1rpx solid var(--night-border, #dfd9ce); border-radius: 20rpx; background: var(--night-surface, #fffdf8); text-align: left; line-height: 1.5; font-weight: normal; box-sizing: border-box; box-shadow: 0 5rpx 0 var(--night-border, #e9e3d8); }
 .tool-card::after { border: 0; }
-button.tool-card--pressed { background: #f0e9dc; }
+button.tool-card--pressed { background: var(--night-soft, #f0e9dc); }
 .tool-card__top { display: flex; align-items: center; justify-content: space-between; gap: 8rpx; min-height: 86rpx; }
 .tool-card__heading { flex: 1; min-width: 0; }
 .tool-card__art { position: relative; width: 76rpx; height: 80rpx; flex-shrink: 0; }
-.tool-card__category { color: #8a8276; font-size: 20rpx; }
+.tool-card__category { color: var(--night-muted, #8a8276); font-size: 20rpx; }
 .tool-card__icon { position: absolute; top: 4rpx; left: 4rpx; width: 100rpx; height: 100rpx; transform: scale(.72); transform-origin: left top; }
 .playing-card { position: absolute; width: 62rpx; height: 84rpx; border: 2rpx solid #514d43; border-radius: 8rpx; }
 .back-card { top: 2rpx; left: 8rpx; background: #e5dac6; transform: rotate(-14deg); }
@@ -14,8 +14,8 @@ button.tool-card--pressed { background: #f0e9dc; }
 .text-symbol { display: block; color: #72664f; font-family: Georgia, serif; font-size: 34rpx; line-height: 42rpx; }
 .text-rule { height: 2rpx; width: 46rpx; margin-top: 6rpx; background: #b4a58f; }
 .text-rule--short { width: 32rpx; }
-.tool-card__name { margin-top: 6rpx; color: #292a27; font-size: 29rpx; font-weight: 600; }
-.tool-card__description { margin-top: 20rpx; padding-top: 16rpx; border-top: 1rpx solid #eee8dd; color: #827e74; font-size: 22rpx; line-height: 1.5; }
+.tool-card__name { margin-top: 6rpx; color: var(--night-text, #292a27); font-size: 29rpx; font-weight: 600; }
+.tool-card__description { margin-top: 20rpx; padding-top: 16rpx; border-top: 1rpx solid var(--night-border, #eee8dd); color: var(--night-secondary, #827e74); font-size: 22rpx; line-height: 1.5; }
 .ledger-icon { width: 72rpx; height: 92rpx; padding-left: 16rpx; box-sizing: border-box; border: 2rpx solid #71604a; border-left: 8rpx solid #71604a; border-radius: 5rpx 10rpx 10rpx 5rpx; color: #71604a; font-size: 38rpx; background: #eee4d2; transform: rotate(-5deg); }
 .ledger-lines { width: 32rpx; height: 8rpx; border-top: 2rpx solid #b4a58f; border-bottom: 2rpx solid #b4a58f; }
 .dice-icon { position: relative; width: 78rpx; height: 78rpx; margin-top: 8rpx; border: 2rpx solid #72664f; border-radius: 12rpx; background: #eee4d2; box-shadow: 4rpx 4rpx 0 #d8ccb7; transform: rotate(-8deg); }
