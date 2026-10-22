@@ -4,6 +4,8 @@ Component({
     bindings: { type: Array, value: [] },
     busy: Boolean,
     invitationReady: Boolean,
+    sharePreparing: Boolean,
+    shareError: String,
     invitationActive: Boolean,
     error: String,
   },

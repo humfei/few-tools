@@ -33,6 +33,7 @@ page {
     --night-success: #a0c39b;
     --night-success-soft: #303c30;
     --night-blue-soft: #2b3b45;
+    --modal-mask: rgba(0, 0, 0, .72);
     --loading-overlay: rgba(29, 28, 25, .88);
     --panel-overlay: rgba(48, 45, 39, .96);
   }

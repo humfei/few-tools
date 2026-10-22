@@ -1172,7 +1172,7 @@ test('准备邀请失败不启用分享，编辑姓名后必须保存再邀请',
   p.setData({ ready: true, cloudReady: true });
   await p.onMembersOpen();
   assert.equal(p.data.shareReady, false);
-  assert.match(p.data.error, /网络/);
+  assert.match(p.data.shareError, /网络/);
   p.setData({ shareReady: true });
   p.onInlineMemberName({ currentTarget: { dataset: { index: 0 } }, detail: { value: '小林' } });
   assert.equal(p.data.shareReady, false);
@@ -1366,4 +1366,79 @@ test('信息弹窗直接编辑，失败保留输入，普通成员不提交组�
   assert.equal(p.data.identityName, '小明');
   assert.equal(p.data.identitySaving, false);
   assert.equal(p.data.identityError, '保存失败');
+});
+
+
+test('邀请与成员并行加载，重复打开复用凭证封面，改标题只更新封面，停止与超时重新准备', async () => {
+  const calls = [];
+  let finishBindings;
+  let covers = 0;
+  let configured = 0;
+  const p = page({ updateShareMenu(o) { configured += 1; o.success(); } }, async action => {
+    calls.push(action);
+    if (action === 'bindings') return new Promise(resolve => { finishBindings = resolve; });
+    if (action === 'revoke') return {};
+    return { activityId: 'activity', shareToken: 'token' };
+  });
+  p.ledgerId = 'trip';
+  p.ledger = createLedger('出游', ['甲', '乙']);
+  p.prepareInvitationCover = async () => { covers += 1; return '/cover-' + covers; };
+  p.setData({ ready: true, cloudReady: true });
+  const opening = p.onMembersOpen();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.data.bindingsLoading, true);
+  assert.equal(p.data.busy, false);
+  assert.equal(p.data.shareReady, true);
+  finishBindings({ claims: [] });
+  await opening;
+  p.onMembersAction({ detail: { action: 'close' } });
+  const reopening = p.onMembersOpen();
+  assert.equal(p.data.shareReady, true);
+  assert.equal(p.data.sharePreparing, false);
+  finishBindings({ claims: [] });
+  await reopening;
+  assert.equal(calls.filter(a => a === 'privateShare').length, 1);
+  assert.equal(configured, 1);
+  assert.equal(covers, 1);
+  p.ledger.title = '新标题';
+  await p.onPrepareShare();
+  assert.equal(covers, 2);
+  assert.equal(configured, 1);
+  p.invitationCache.expiresAt = 0;
+  await p.onPrepareShare();
+  assert.equal(configured, 2);
+  assert.equal(covers, 2);
+  await p.onRevokeShare();
+  assert.equal(p.data.shareReady, false);
+  assert.equal(p.invitationCache, null);
+  await p.onPrepareShare();
+  assert.equal(configured, 3);
+});
+
+test('私密配置失败不缓存，重试可恢复，迟到结果不能覆盖重新加载的账本', async () => {
+  let fails = true;
+  let calls = 0;
+  const p = page({ updateShareMenu(o) { if (fails) o.fail({}); else o.success(); } }, async () => {
+    calls += 1;
+    return { activityId: 'activity', shareToken: 'token' };
+  });
+  p.ledger = createLedger('出游', ['甲', '乙']);
+  p.setData({ ready: true, cloudReady: true });
+  await p.onPrepareShare();
+  assert.equal(p.data.shareReady, false);
+  assert.equal(p.invitationCache, null);
+  assert.ok(p.data.shareError);
+  fails = false;
+  await p.onPrepareShare();
+  assert.equal(calls, 2);
+  assert.equal(p.data.shareReady, true);
+  p.invitationCache = null;
+  let finish;
+  p.cloudRequest = () => new Promise(resolve => { finish = resolve; });
+  const loading = p.onPrepareShare();
+  p.invitationEpoch = 2;
+  p.setData({ shareReady: false });
+  finish({ activityId: 'old', shareToken: 'old' });
+  await loading;
+  assert.equal(p.data.shareReady, false);
 });

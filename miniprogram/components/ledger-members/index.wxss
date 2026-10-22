@@ -1,4 +1,4 @@
-.mask { position: fixed; inset: 0; z-index: 80; background: rgba(35,33,27,.42); display: flex; align-items: center; justify-content: center; padding: 32rpx; box-sizing: border-box; }
+.mask { position: fixed; inset: 0; z-index: 80; background: var(--modal-mask, rgba(35,33,27,.42)); display: flex; align-items: center; justify-content: center; padding: 32rpx; box-sizing: border-box; }
 .panel { width: 100%; background: var(--night-field, #f8f5ee); border-radius: 24rpx; padding: 28rpx; max-width: 680rpx; box-sizing: border-box; }
 button { margin: 0; padding: 12rpx 16rpx; background: transparent; font-size: 27rpx; line-height: 1.5; color: var(--night-secondary, #71604a); }
 button::after { border: none; }
@@ -12,3 +12,10 @@ button::after { border: none; }
 .error { font-size: 25rpx; color: var(--night-accent, #a13924); padding: 12rpx 0; }
 
 .close-icon { width: 32rpx; height: 32rpx; display: block; margin: auto; }
+
+@media (prefers-color-scheme: dark) {
+  .panel {
+    background: #36322c;
+    box-shadow: 0 0 0 1rpx #605749, 0 24rpx 80rpx rgba(0, 0, 0, .55);
+  }
+}

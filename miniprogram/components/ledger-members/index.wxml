@@ -2,11 +2,11 @@
   <view class="panel" catchtap="preventMove">
     <view class="heading"><text>邀请与绑定</text><button data-action="close" bindtap="onAction" disabled="{{busy}}" aria-label="关闭邀请与绑定"><image class="close-icon" src="/assets/icons/close.svg" /></button></view>
     <scroll-view class="content" scroll-y>
-      <view wx:if="{{error}}" class="error">{{error}}</view>
+      <view wx:if="{{error || shareError}}" class="error">{{error || shareError}}</view>
         <view class="invite">
           <button wx:if="{{invitationReady}}" class="primary" open-type="share" disabled="{{busy}}">邀请成员</button>
-          <button wx:elif="{{error}}" class="primary" data-action="invite" bindtap="onAction" disabled="{{busy}}">重试准备邀请</button><button wx:else class="primary" disabled loading="{{busy}}">{{busy ? '准备邀请' : invitationActive ? '保存后邀请' : '邀请未开启'}}</button>
-          <button wx:if="{{invitationActive}}" class="muted refresh" data-action="revoke" bindtap="onAction" disabled="{{busy}}">停止邀请</button>
+          <button wx:elif="{{shareError}}" class="primary" data-action="invite" bindtap="onAction" disabled="{{busy}}">重试准备邀请</button><button wx:else class="primary" disabled loading="{{sharePreparing}}">{{sharePreparing ? '准备邀请' : invitationActive ? '保存后邀请' : '邀请未开启'}}</button>
+          <button wx:if="{{invitationActive}}" class="muted refresh" data-action="revoke" bindtap="onAction" disabled="{{busy || sharePreparing}}">停止邀请</button>
         </view>
         <slot name="settings"></slot>
     </scroll-view>

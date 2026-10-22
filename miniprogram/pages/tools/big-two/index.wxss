@@ -43,7 +43,7 @@ button.clear-history { margin-top: 36rpx; width: 100%; }
 .tabs { margin: 0 0 24rpx; gap: 0; border-bottom: 1rpx solid var(--night-border, #d8cfbf); }
 button.tab { flex: none; margin-right: 36rpx; padding: 16rpx 0; border-radius: 0; font-weight: normal; }
 button.selected { color: var(--night-text, #222222); border-bottom: 4rpx solid var(--night-accent, #b94f2b); font-weight: 600; }
-.modal-mask { position: fixed; inset: 0; background: rgba(41, 42, 39, 0.38); z-index: 20; }
+.modal-mask { position: fixed; inset: 0; background: var(--modal-mask, rgba(41, 42, 39, 0.38)); z-index: 20; }
 .modal-layer { position: fixed; left: 0; right: 0; top: 0; z-index: 21; display: flex; align-items: center; justify-content: center; padding: 24rpx; box-sizing: border-box; pointer-events: none; }
 .dialog { width: 100%; max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 32rpx 24rpx; border: 1rpx solid var(--night-border, #d8cfbf); border-top: 5rpx solid var(--night-secondary, #72664f); border-radius: 22rpx; background: var(--night-surface, #fffdf8); box-shadow: 0 12rpx 36rpx rgba(41, 42, 39, 0.12); pointer-events: auto; }
 .dialog-note { margin-top: 16rpx; font-size: 23rpx; line-height: 1.7; }
@@ -54,3 +54,10 @@ button.selected { color: var(--night-text, #222222); border-bottom: 4rpx solid v
 .name-input { flex: 1; min-width: 0; height: 72rpx; padding: 0 16rpx; border: 1rpx solid var(--night-border, #d8cfbf); border-radius: 10rpx; background: var(--night-background, #f4f1eb); font-size: 26rpx; }
 button.move-player { flex-shrink: 0; width: 68rpx; margin: 0; padding: 0; line-height: 72rpx; font-size: 30rpx; color: var(--night-secondary, #72664f); background: var(--night-soft, #f1ece2); border-radius: 10rpx; }
 button.move-player[disabled] { color: var(--night-muted, #c6c0b5); background: transparent; }
+
+@media (prefers-color-scheme: dark) {
+  .dialog {
+    background: #36322c;
+    box-shadow: 0 0 0 1rpx #605749, 0 24rpx 80rpx rgba(0, 0, 0, .55);
+  }
+}

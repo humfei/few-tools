@@ -76,7 +76,7 @@ button.active { border-bottom: 4rpx solid var(--color-primary); color: var(--col
 .receipt-empty { padding: 16rpx 0; color: var(--night-secondary, #82776a); font-size: 26rpx; }
 .receipt-note { border-top: 1rpx dashed var(--night-border, #cfc5b5); margin-top: 20rpx; padding-top: 16rpx; color: var(--night-secondary, #82776a); font-size: 20rpx; line-height: 1.7; overflow-wrap: anywhere; }
 button.screenshot-exit { margin: 24rpx auto; }
-.detail-mask { position: fixed; inset: 0; z-index: 100; background: rgba(35, 33, 27, 0.42); display: flex; align-items: center; justify-content: center; padding: 32rpx; }
+.detail-mask { position: fixed; inset: 0; z-index: 100; background: var(--modal-mask, rgba(35, 33, 27, 0.42)); display: flex; align-items: center; justify-content: center; padding: 32rpx; }
 .detail-panel { width: 100%; max-height: 85vh; box-sizing: border-box; padding: 28rpx; border-radius: 18rpx; background: var(--night-surface, #fffdf7); }
 .detail-heading { display: flex; align-items: center; gap: 24rpx; margin-bottom: 10rpx; font-weight: 600; font-size: 30rpx; }
 .detail-heading > view { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -267,7 +267,7 @@ button.member-icon::after { border: 0; }
 .member-dropdown button::after { border: 0; }
 button.add-group-button { width: 100%; margin: 8rpx 0 24rpx; padding: 18rpx; background: transparent; border: 1rpx dashed var(--night-border, #c8bcaa); border-radius: 10rpx; color: var(--night-secondary, #71604a); font-size: 26rpx; line-height: 1.4; }
 button.add-group-button::after { border: 0; }
-.member-dialog-mask { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 32rpx; background: rgba(35,33,27,.42); }
+.member-dialog-mask { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 32rpx; background: var(--modal-mask, rgba(35,33,27,.42)); }
 .member-dialog { position: relative; width: 100%; box-sizing: border-box; padding: 28rpx; border-radius: 22rpx; background: var(--night-field, #f8f5ee); }
 .member-dialog-scroll { max-height: 58vh; }
 .team-option { display: flex; align-items: center; padding: 24rpx 0; border-bottom: 1rpx solid var(--night-border, #e2dacc); font-size: 30rpx; }
@@ -412,3 +412,10 @@ button.identity-save { margin-top: 28rpx; width: 100%; }
 button.transfer-edit { flex: 0 0 40rpx; width: 40rpx; min-width: 0; margin: 0; padding: 0; line-height: 40rpx; background: transparent; color: var(--night-secondary, #827e74); font-size: 30rpx; }
 .transfer-paid { color: var(--night-success, #557b57); font-size: 24rpx; line-height: 1.4; }
 .transfer-direction { width: 48rpx; padding: 4rpx 0; text-align: center; color: var(--night-accent, #b94f2b); font-size: 28rpx; line-height: 1; }
+
+@media (prefers-color-scheme: dark) {
+  .detail-panel, .member-dialog {
+    background: #36322c;
+    box-shadow: 0 0 0 1rpx #605749, 0 24rpx 80rpx rgba(0, 0, 0, .55);
+  }
+}

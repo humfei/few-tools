@@ -24,10 +24,13 @@ module.exports = (wx, settlementPage = false) => ({
     settlementMode: 'personal', draftMode: 'personal', familyDraft: [], configuring: false, freeNames: [], freeNamesText: '',
     visibleRows: [], detail: null, sharePanel: false, transferPanel: false, memberIndex: null, creatorIndex: -1, memberAvatars: {}, averageCents: null, personalStats: null, overviewSummary: null, averageCost: '0.00',
     familyGroups: [], memberBindings: [], selectedCount: 0, groupStyle: 0, groupStyles: GROUP_STYLES.map((item) => item.name),
-    loading: false, busy: false, readOnly: false, conflict: false, shareToken: '', shareReady: false, cloudReady: false,
+    loading: false, busy: false, sharePreparing: false, shareError: '', bindingsLoading: false, readOnly: false, conflict: false, shareToken: '', shareReady: false, cloudReady: false,
   },
   cloudRequest(action, data) { return request(wx, action, data); },
   async onLoad(options = {}) {
+    this.invitationEpoch = (this.invitationEpoch || 0) + 1;
+    this.invitationCache = null;
+    this.setData({ sharePreparing: false, shareReady: false });
     const firstLoad = !this.options;
     if (firstLoad) this.skipFirstShow = true;
     this.options = options;
@@ -281,14 +284,14 @@ module.exports = (wx, settlementPage = false) => ({
     finally { this.setData({ busy: false }); }
   },
   async onBindingsOpen() {
-    if (this.data.busy || this.data.readOnly) return;
-    this.setData({ busy: true, error: '' });
+    if (this.data.busy || this.data.bindingsLoading || this.data.readOnly) return;
+    this.setData({ bindingsLoading: true, error: '' });
     try {
       const result = await this.cloudRequest('bindings', { ledgerId: this.ledgerId });
       this.setData({ bindings: result.claims, visitors: result.visitors || [] });
       this.refreshMemberBindings();
     } catch (error) { this.setData({ error: error.message }); }
-    finally { this.setData({ busy: false }); }
+    finally { this.setData({ bindingsLoading: false }); }
   },
   onBindingsClose() { this.setData({ bindingsPanel: false }); },
   onReviewClaim(event) {
@@ -320,28 +323,46 @@ module.exports = (wx, settlementPage = false) => ({
   onOwnLedger() { wx.reLaunch({ url: '/pages/tools/aa-ledger/index' }); },
   prepareInvitationCover() { return createInvitationCover(wx, this.ledger.title); },
   async onPrepareShare() {
-    if (this.data.busy || this.data.readOnly || !this.data.cloudReady) return;
+    if (this.data.busy || this.data.sharePreparing || this.data.readOnly || !this.data.cloudReady) return;
     if (this.data.configuring && this.memberDraftOriginal !== this.memberDraftKey()) {
       wx.showToast({ title: '请先保存成员设置', icon: 'none' });
       return;
     }
-    this.setData({ busy: true, error: '', shareReady: false });
+    const epoch = this.invitationEpoch;
+    const ledgerId = this.ledgerId;
+    const title = this.ledger.title;
+    const cache = this.invitationCache;
+    // 仅在当前账本页面短期复用；重载或停止邀请后重新获取，避免跨账号复用。
+    const reusable = cache && cache.ledgerId === ledgerId && cache.shareToken === this.data.shareToken && cache.expiresAt > Date.now();
+    if (reusable && this.invitationCover && this.invitationCover.title === title) {
+      this.setData({ shareReady: true, shareImage: this.invitationCover.imageUrl, shareError: '' });
+      return;
+    }
+    this.setData({ sharePreparing: true, shareError: '', shareReady: false });
     try {
       const [result, imageUrl] = await Promise.all([
-        this.cloudRequest('privateShare', { ledgerId: this.ledgerId, revision: this.revision }),
-        this.prepareInvitationCover(),
+        reusable ? Promise.resolve(cache) : this.cloudRequest('privateShare', { ledgerId, revision: this.revision }),
+        this.invitationCover && this.invitationCover.title === title ? Promise.resolve(this.invitationCover.imageUrl) : this.prepareInvitationCover(),
       ]);
-      await preparePrivateShare(wx, result.activityId);
+      if (this.invitationEpoch !== epoch || this.ledgerId !== ledgerId) return;
+      if (!reusable) await preparePrivateShare(wx, result.activityId);
+      if (this.invitationEpoch !== epoch || this.ledgerId !== ledgerId) return;
+      this.invitationCover = { title, imageUrl };
+      this.invitationCache = { ...result, ledgerId, expiresAt: reusable ? cache.expiresAt : Date.now() + 10 * 60 * 1000 };
       this.setData({ shareToken: result.shareToken, shareImage: imageUrl, shareReady: true });
-    } catch (error) { this.setData({ error: error.message, conflict: error.code === 'CONFLICT' }); }
-    finally { this.setData({ busy: false }); }
+    } catch (error) {
+      if (this.invitationEpoch !== epoch) return;
+      this.invitationCache = null;
+      this.setData({ shareError: error.message, conflict: error.code === 'CONFLICT' });
+    } finally { if (this.invitationEpoch === epoch) this.setData({ sharePreparing: false }); }
   },
   async onRevokeShare() {
-    if (this.data.busy || this.data.readOnly) return;
+    if (this.data.busy || this.data.sharePreparing || this.data.readOnly) return;
     this.setData({ busy: true, error: '' });
     try {
       await this.cloudRequest('revoke', { ledgerId: this.ledgerId, revision: this.revision });
-      this.setData({ shareToken: '', shareReady: false });
+      this.invitationCache = null;
+      this.setData({ shareToken: '', shareReady: false, shareError: '' });
     } catch (error) { this.setData({ error: error.message }); }
     finally { this.setData({ busy: false }); }
   },
@@ -474,9 +495,8 @@ module.exports = (wx, settlementPage = false) => ({
   async onMembersOpen() {
     if (!this.data.ready || !this.ledger || this.data.loading || this.data.busy || this.data.readOnly || this.data.editing || this.data.configuring) return;
     this.onConfigure();
-    this.setData({ configuring: false, invitationPanel: true, bindings: [], shareReady: false });
-    await this.onBindingsOpen();
-    if (this.data.invitationPanel && !this.data.error) await this.onPrepareShare();
+    this.setData({ configuring: false, invitationPanel: true });
+    await Promise.all([this.onBindingsOpen(), this.onPrepareShare()]);
   },
   memberDraftKey() {
     return JSON.stringify({ mode: this.data.draftMode, members: this.data.familyDraft.map(({ name, family, free, representative }) => ({ name, family, free, representative })) });
@@ -520,6 +540,7 @@ module.exports = (wx, settlementPage = false) => ({
     this.onMemberTeamClose();
   },
   onMemberBindingOpen(event) {
+    if (this.data.bindingsLoading) return;
     if (this.data.busy) return;
     if (this.memberDraftOriginal !== this.memberDraftKey()) { wx.showToast({ title: '请先保存成员设置', icon: 'none' }); return; }
     const index = Number(event.currentTarget.dataset.index);
