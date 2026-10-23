@@ -95,7 +95,7 @@
 
   </block>
   </block>
-  <view class="detail-mask" wx:if="{{transferPanel}}" bindtap="onTransfersClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove"><view class="detail-heading"><view>转账方案</view><button class="text-button" bindtap="onTransfersClose">关闭</button></view><scroll-view class="detail-scroll" scroll-y>            <view class="receipt-empty" wx:if="{{!transfers.length}}">当前无需转账</view>
+  <view class="detail-mask" wx:if="{{transferPanel}}" bindtap="onTransfersClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove"><view class="detail-heading"><view>转账方案</view><button class="modal-close" bindtap="onTransfersClose" aria-label="关闭弹窗"><image src="/assets/icons/close.svg" mode="aspectFit" /></button></view><scroll-view class="detail-scroll" scroll-y>            <view class="receipt-empty" wx:if="{{!transfers.length}}">当前无需转账</view>
             <view class="receipt-transfer transfer-with-avatar" wx:for="{{transfers}}" wx:key="index">
               <view class="transfer-people">
                 <view class="transfer-person" data-name="{{item.from}}" bindtap="onTransferName" aria-label="付款人：{{item.from}}"><image wx:if="{{item.fromAvatar}}" class="member-avatar" src="{{item.fromAvatar}}" mode="aspectFill" /><text wx:else class="member-avatar member-avatar-fallback">{{item.from[0]}}</text><view class="transfer-name"><text wx:if="{{item.fromColor}}" class="family-dot" style="background: {{item.fromColor}};"></text>{{item.from}}</view></view>
@@ -107,13 +107,13 @@
             </view>
 <view class="error" wx:if="{{transferError}}">{{transferError}}</view><view class="receipt-note">金额单位：元</view></scroll-view></view></view>
   <view class="detail-mask" wx:if="{{identityPanel}}" bindtap="onIdentityClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove">
-    <view class="detail-heading"><view>我在此账本的信息</view><button class="text-button" bindtap="onIdentityClose">关闭</button></view>
+    <view class="detail-heading"><view>我在此账本的信息</view><button class="modal-close" bindtap="onIdentityClose" aria-label="关闭弹窗"><image src="/assets/icons/close.svg" mode="aspectFit" /></button></view>
 
     <block wx:if="{{identity.status === 'confirmed'}}"><view class="field-label">我的名称</view><input class="field" maxlength="12" value="{{identityName}}" data-field="identityName" bindinput="onIdentityField" disabled="{{identitySaving}}" placeholder="填写你在此账本的名称" hold-keyboard /><block wx:if="{{identity.canRenameGroup}}"><view class="field-label">我的组名</view><input class="field" maxlength="12" value="{{identityGroup}}" data-field="identityGroup" bindinput="onIdentityField" disabled="{{identitySaving}}" placeholder="填写组名" hold-keyboard /></block><view class="error" wx:if="{{identityError}}">{{identityError}}</view><button class="button button-primary wide identity-save" loading="{{identitySaving}}" disabled="{{identitySaving}}" bindtap="onIdentitySave">保存</button></block>
   </view></view>
 
   <view class="detail-mask" wx:if="{{claimPanel}}" bindtap="onClaimClose" catchtouchmove="onPreventMove"><view class="detail-panel" catchtap="onPreventMove">
-    <view class="detail-heading">你是哪位？</view><view class="claim-book-title">{{title}}</view>
+    <view class="detail-heading"><view>你是哪位？</view><button wx:if="{{ready}}" class="modal-close" bindtap="onClaimClose" aria-label="关闭成员选择" disabled="{{busy || profileSaving}}"><image src="/assets/icons/close.svg" mode="aspectFit" /></button></view><view class="claim-book-title">{{title}}</view>
     <button class="claim-avatar-picker" open-type="chooseAvatar" bindchooseavatar="onProfileAvatar" disabled="{{busy || profileSaving}}" aria-label="选择加入账本使用的头像"><image wx:if="{{avatarDraft || profile.avatar}}" src="{{avatarDraft || profile.avatar}}" mode="aspectFill" binderror="onProfileImageError" /><view wx:else class="claim-avatar-empty">＋</view><view><text>{{avatarDraft || profile.avatar ? '更换头像' : '选择头像'}}</text><text class="claim-avatar-hint">方便大家认出你</text></view></button>
     <view class="error" wx:if="{{profileError}}">{{profileError}}</view>
     <view class="claim-nickname-field"><text>昵称</text><input type="nickname" maxlength="10" value="{{nicknameInput}}" bindinput="onProfileNickname" bindblur="onProfileNickname" bindnicknamereview="onNicknameReview" disabled="{{busy || profileSaving}}" placeholder="使用微信昵称或自己填写" hold-keyboard /></view>
@@ -147,7 +147,7 @@
   <view class="cloud-busy" wx:if="{{busy && !invitationPanel}}" catchtouchmove="onPreventMove" role="status" aria-label="请稍候"><view class="sync-card"><view class="loading-spinner"></view><text>请稍候</text></view></view>
   <view class="detail-mask" wx:if="{{detail}}" bindtap="onCloseDetail" catchtouchmove="onPreventMove">
     <view class="detail-panel" catchtap="onPreventMove">
-      <view class="detail-heading"><view>{{detail.title}}</view><button class="text-button" bindtap="onCloseDetail" aria-label="关闭分摊明细">关闭</button></view>
+      <view class="detail-heading"><view>{{detail.title}}</view><button class="modal-close" bindtap="onCloseDetail" aria-label="关闭弹窗"><image src="/assets/icons/close.svg" mode="aspectFit" /></button></view>
       <view class="helper-text">{{detail.subtitle}}</view>
       <scroll-view class="detail-scroll" scroll-y>
         <view class="detail-expense" wx:for="{{detail.expenses}}" wx:key="id" wx:for-item="expense">

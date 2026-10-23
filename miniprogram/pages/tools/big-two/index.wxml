@@ -48,7 +48,7 @@
 <view class="modal-layer" wx:if="{{editing || preview || managing || detailSession}}" style="bottom: {{keyboardHeight}}px;">
   <view class="dialog" role="dialog" aria-modal="true" aria-label="{{detailSession ? '对局详情' : editing ? '添加一轮' : preview ? '预览结算' : '修改玩家'}}">
     <block wx:if="{{editing}}">
-      <view class="section-heading">添加第 {{rounds.length + 1}} 轮</view>
+      <view class="modal-heading"><view class="section-heading">添加第 {{rounds.length + 1}} 轮</view><button class="modal-close" bindtap="onCancel" aria-label="关闭添加一轮"><image src="/assets/icons/close.svg" mode="aspectFit" /></button></view>
       <view class="helper-text dialog-note">填写剩余分，出完者填 0。只留一项空白时，自动按 0 保存。</view>
       <view class="input-grid">
         <view class="input-column" wx:for="{{rows}}" wx:key="index">
@@ -58,12 +58,12 @@
       </view>
     </block>
     <block wx:elif="{{preview}}">
-      <view class="section-heading">预览结算 <text class="helper-text">共 {{rounds.length}} 轮</text></view>
+      <view class="modal-heading"><view class="section-heading">预览结算 <text class="helper-text">共 {{rounds.length}} 轮</text></view><button class="modal-close" bindtap="onCancel" aria-label="关闭预览结算"><image src="/assets/icons/close.svg" mode="aspectFit" /></button></view>
       <template is="settlement" data="{{resultRows: rows}}" />
       <view class="helper-text dialog-note">确认后保存到历史并开始新对局，保留玩家名称与顺序。</view>
     </block>
     <block wx:elif="{{managing}}">
-      <view class="section-heading">修改玩家</view>
+      <view class="modal-heading"><view class="section-heading">修改玩家</view><button class="modal-close" bindtap="onCancel" aria-label="关闭修改玩家"><image src="/assets/icons/close.svg" mode="aspectFit" /></button></view>
       <view class="helper-text dialog-note">名称只填一个字；调整顺序时，分数跟随玩家移动。</view>
       <view class="player-edit-row" wx:for="{{playerDraft}}" wx:key="index">
         <text class="edit-position">{{index + 1}}</text>
@@ -73,7 +73,7 @@
       </view>
     </block>
     <block wx:elif="{{detailSession}}">
-      <view class="section-heading">对局详情</view>
+      <view class="modal-heading"><view class="section-heading">对局详情</view><button class="modal-close" bindtap="onCancel" aria-label="关闭对局详情"><image src="/assets/icons/close.svg" mode="aspectFit" /></button></view>
       <view class="helper-text dialog-note">{{detailSession.time}} · 共 {{detailSession.count}} 轮</view>
       <view class="table-row table-head details-head"><text class="round-number">轮次</text><view class="player-column" wx:for="{{detailSession.rows}}" wx:key="index"><view class="avatar avatar-{{index}}">{{item.avatar}}</view></view></view>
       <scroll-view class="details-scroll" style="height: {{detailSession.count * 68}}rpx;" scroll-y="{{true}}">
@@ -82,6 +82,6 @@
       <view class="table-row total-row"><text class="round-number">累计</text><text class="cell" wx:for="{{detailSession.rows}}" wx:key="index">{{item.total}}</text></view>
     </block>
     <view class="error" wx:if="{{error}}" role="alert">{{error}}</view>
-    <view class="actions dialog-actions"><button class="action secondary" bindtap="onCancel">{{detailSession ? '关闭' : preview ? '继续记分' : '取消'}}</button><button wx:if="{{editing}}" class="action primary" bindtap="onSaveRound">保存本轮</button><button wx:elif="{{preview}}" class="action primary" bindtap="onArchive">确认结算</button><button wx:elif="{{managing}}" class="action primary" bindtap="onSavePlayers">保存修改</button></view>
+    <view wx:if="{{!detailSession}}" class="actions dialog-actions"><button class="action secondary" bindtap="onCancel">{{preview ? '继续记分' : '取消'}}</button><button wx:if="{{editing}}" class="action primary" bindtap="onSaveRound">保存本轮</button><button wx:elif="{{preview}}" class="action primary" bindtap="onArchive">确认结算</button><button wx:elif="{{managing}}" class="action primary" bindtap="onSavePlayers">保存修改</button></view>
   </view>
 </view>

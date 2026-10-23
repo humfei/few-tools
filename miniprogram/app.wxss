@@ -82,3 +82,11 @@ button.button[disabled] {
   font-size: 24rpx;
   line-height: 1.8;
 }
+
+/* 自定义弹窗统一使用图标关闭入口，保留足够的触摸区域。 */
+.modal-heading { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; }
+.modal-heading > view { min-width: 0; }
+button.modal-close { display: flex; align-items: center; justify-content: center; flex: none; width: 72rpx; height: 72rpx; margin: 0 0 0 auto; padding: 0; border-radius: 50%; background: transparent; line-height: 1; }
+button.modal-close::after { border: 0; }
+.modal-close image { display: block; width: 36rpx; height: 36rpx; }
+@media (prefers-color-scheme: dark) { .modal-close image { filter: brightness(1.8); } }

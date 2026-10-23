@@ -48,3 +48,6 @@ button.profile-avatar-button { flex-shrink: 0; width: 112rpx; margin: 0; padding
     box-shadow: 0 0 0 1rpx #605749, 0 24rpx 80rpx rgba(0, 0, 0, .55);
   }
 }
+
+.profile-panel > .modal-heading { margin-bottom: 28rpx; }
+.profile-panel .modal-heading .profile-heading { margin-bottom: 0; }
