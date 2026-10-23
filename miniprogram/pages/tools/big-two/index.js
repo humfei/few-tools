@@ -1,3 +1,5 @@
+const { withTheme } = require('../../../utils/theme');
+const { formFeedback } = require('../../../utils/form-feedback');
 const { STORAGE_KEY, createState, parseRoundInput, updatePlayers, summarize, restoreState, archiveSession } = require('../../../utils/big-two');
 
 function timeLabel(time) {
@@ -11,7 +13,7 @@ function rowsFor(players, rounds) {
   return players.map((name, index) => ({ name, avatar: /^玩家[1-4]$/.test(name) ? name.slice(-1) : Array.from(name)[0], total: totals[index], score: scores[index], label: scores[index] > 0 ? `+${scores[index]}` : String(scores[index]) }));
 }
 
-Page({
+Page(withTheme(wx, {
   data: {
     tab: 'current', players: [], rounds: [], rows: [], history: [], detailSession: null,
     form: ['', '', '', ''], editing: false, preview: false, managing: false, playerDraft: [], keyboardHeight: 0, error: '', blocked: false,
@@ -48,7 +50,7 @@ Page({
       this.setData({ error: '' });
       return true;
     } catch (error) {
-      this.setData({ error: '保存失败，请检查本机存储空间后重试；本次操作尚未保存。' });
+      formFeedback(wx, this, { error: '保存失败，请检查本机存储空间后重试；本次操作尚未保存。' });
       return false;
     }
   },
@@ -86,7 +88,7 @@ Page({
   onSavePlayers() {
     try {
       if (this.commit(updatePlayers(this.state, this.data.playerDraft))) this.onCancel();
-    } catch (error) { this.setData({ error: error.message }); }
+    } catch (error) { formFeedback(wx, this, { error: error.message }); }
   },
 
   onKeyboardHeight(event) {
@@ -118,7 +120,7 @@ Page({
         this.closeKeyboard();
       }
     } catch (error) {
-      this.setData({ error: error.message });
+      formFeedback(wx, this, { error: error.message });
     }
   },
 
@@ -159,4 +161,4 @@ Page({
       },
     });
   },
-});
+}));

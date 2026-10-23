@@ -60,6 +60,18 @@ test('结算隐藏双零项但保留已平项，明细含受邀成员且家庭�
   page.onExpenseDetail({ currentTarget: { dataset: { id: '1' } } });
   assert.equal(page.data.detail.expenses[0].shares[2].invited, true);
   assert.equal(page.data.detail.expenses[0].shares[2].amount, '0.00');
+  assert.deepEqual(page.data.detail.groups.map((group) => group.members.map((item) => item.index)), [[0, 3], [1], [2]]);
+  assert.equal(page.data.detail.canEdit, true);
+  assert.equal(page.data.detail.canDelete, true);
+  page.setData({ readOnly: true, canAddExpense: false, editableExpenseIds: [] });
+  page.onExpenseDetail({ currentTarget: { dataset: { id: '1' } } });
+  assert.equal(page.data.detail.canEdit, false);
+  assert.equal(page.data.detail.canDelete, false);
+  page.setData({ canAddExpense: true, editableExpenseIds: ['1'] });
+  page.onExpenseDetail({ currentTarget: { dataset: { id: '1' } } });
+  assert.equal(page.data.detail.canEdit, true);
+  assert.equal(page.data.detail.canDelete, false);
+  page.setData({ readOnly: false });
   page.onCloseDetail();
   assert.equal(page.data.detail, null);
   page.onAccountDetail({ currentTarget: { dataset: { index: 0 } } });

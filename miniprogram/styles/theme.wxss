@@ -36,16 +36,16 @@ page {
     --modal-mask: rgba(0, 0, 0, .72);
     --loading-overlay: rgba(29, 28, 25, .88);
     --panel-overlay: rgba(48, 45, 39, .96);
+    --theme-icon-filter: brightness(1.8);
+    --theme-modal-surface: #36322c;
+    --theme-modal-shadow: 0 0 0 1rpx #605749, 0 24rpx 80rpx rgba(0, 0, 0, .55);
+    --theme-transfer-surface: #51483c;
   }
 
-  button.button-primary {
-    background: var(--night-action);
-  }
+}
 
-  /* 只调整操作图标，不影响照片、头像及处理结果。 */
-  .settings-icon, .delete-icon, .member-action-image,
-  .member-dialog-close image, .invited-edit image, .visitor-remove image,
-  .overview-icon image, .join-avatar-empty image, .invitation-unavailable-icon {
-    filter: brightness(1.8);
-  }
+.settings-icon, .delete-icon, .member-action-image,
+.member-dialog-close image, .invited-edit image,
+.overview-icon image, .join-avatar-empty image, .invitation-unavailable-icon {
+  filter: var(--theme-icon-filter, none);
 }

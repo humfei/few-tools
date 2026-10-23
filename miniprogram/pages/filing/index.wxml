@@ -1,2 +1,3 @@
+<page-meta page-style="{{themeStyle}}" />
 <web-view wx:if="{{!failed}}" src="{{url}}" binderror="onError"></web-view>
 <view wx:else class="page-shell"><view class="surface"><view class="section-heading">暂时无法在小程序内打开</view><view class="tool-note">可复制工信部备案系统网址，在浏览器中打开查询。</view><view class="filing-text" selectable="{{true}}">{{number}}</view><view class="tool-note" selectable="{{true}}">{{url}}</view><button class="button button-primary tool-submit" bindtap="onCopy">复制查询网址</button></view></view>

@@ -1,6 +1,7 @@
+const { withTheme } = require('../../utils/theme');
 const { request } = require('../../utils/aa-cloud');
 
-Page({
+Page(withTheme(wx, {
   data: { allowed: false, checked: false, busy: false, error: '', openid: '', books: [], userPreview: null, resetNotice: '', cacheClearFailed: false },
   onLoad(options = {}) {
     if (options.reset === 'done') this.setData({ resetNotice: '我的数据和本地缓存已清空。' });
@@ -79,4 +80,4 @@ Page({
     } catch (error) { this.setData({ error: error.message }); }
     finally { this.setData({ busy: false }); }
   },
-});
+}));

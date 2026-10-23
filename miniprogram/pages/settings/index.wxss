@@ -42,12 +42,7 @@ button.profile-avatar-button { flex-shrink: 0; width: 112rpx; margin: 0; padding
 .profile-label { font-size: 24rpx; color: var(--night-secondary, #82776a); margin-bottom: 12rpx; }
 .profile-nickname { height: 72rpx; padding: 0 16rpx; background: var(--night-field, #faf7f0); border: 1rpx solid var(--night-border, #d8cdbb); border-radius: 8rpx; font-size: 32rpx; color: var(--night-text, #373b34); }
 
-@media (prefers-color-scheme: dark) {
-  .profile-panel {
-    background: #36322c;
-    box-shadow: 0 0 0 1rpx #605749, 0 24rpx 80rpx rgba(0, 0, 0, .55);
-  }
-}
+.profile-panel { background: var(--theme-modal-surface, #f8f5ee); box-shadow: var(--theme-modal-shadow, none); }
 
 .profile-panel > .modal-heading { margin-bottom: 28rpx; }
 .profile-panel .modal-heading .profile-heading { margin-bottom: 0; }

@@ -1,3 +1,4 @@
+const { formFeedback } = require('../../../utils/form-feedback');
 const { buildGroups, nextGroupName, GROUP_STYLES } = require('../../../utils/family-groups');
 
 module.exports = (wx) => ({
@@ -46,12 +47,12 @@ module.exports = (wx) => ({
   },
   cleanNewMembers() {
     if (this.data.ready && this.data.familyDraft.slice(0, this.ledger.members.length).some(item => !item.name.trim())) {
-      this.setData({ error: '请填写已有成员的姓名' }); return false;
+      formFeedback(wx, this, { error: '请填写已有成员的姓名' }); return false;
     }
     const kept = this.data.familyDraft.map((item, index) => ({ ...item, name: item.name.trim(), original: index })).filter(item => item.name);
-    if (!kept.length) { this.setData({ error: '请先填写成员姓名' }); return false; }
+    if (!kept.length) { formFeedback(wx, this, { error: '请先填写成员姓名' }); return false; }
     const names = kept.map(item => item.name);
-    if (new Set(names).size !== names.length) { this.setData({ error: '成员姓名重复，请加个称呼区分' }); return false; }
+    if (new Set(names).size !== names.length) { formFeedback(wx, this, { error: '成员姓名重复，请加个称呼区分' }); return false; }
     const creatorIndex = kept.findIndex(item => item.original === this.data.creatorIndex);
     const draft = kept.map(({ original, ...item }) => item);
     this.setData({ familyDraft: draft, creatorIndex });
@@ -70,8 +71,8 @@ module.exports = (wx) => ({
   onNewMemberSave(event) {
     const name = this.data.newMemberName.trim();
     const index = this.data.newMemberIndex;
-    if (!name || name.length > 12) { this.setData({ newMemberError: '姓名请填写 1–12 字' }); return; }
-    if (this.data.familyDraft.some((item, i) => i !== index && item.name === name)) { this.setData({ newMemberError: '这个姓名已被使用，请加个称呼区分' }); return; }
+    if (!name || name.length > 12) { formFeedback(wx, this, { newMemberError: '姓名请填写 1–12 字' }); return; }
+    if (this.data.familyDraft.some((item, i) => i !== index && item.name === name)) { formFeedback(wx, this, { newMemberError: '这个姓名已被使用，请加个称呼区分' }); return; }
     if (index < 0 && this.data.familyDraft.length >= 20) return;
     const draft = this.data.familyDraft.map(item => ({ ...item }));
     const target = index < 0 ? draft.length : index;
@@ -113,8 +114,8 @@ module.exports = (wx) => ({
     this.releaseMemberFocus();
     const name = this.data.newGroupName.trim();
     const previous = this.data.newGroupOriginal;
-    if (!name || name.length > 12) { this.setData({ newGroupError: '组名请填写 1–12 字' }); return; }
-    if (this.data.familyGroups.some(group => group.name !== previous && group.name === name)) { this.setData({ newGroupError: '这个组名已被使用' }); return; }
+    if (!name || name.length > 12) { formFeedback(wx, this, { newGroupError: '组名请填写 1–12 字' }); return; }
+    if (this.data.familyGroups.some(group => group.name !== previous && group.name === name)) { formFeedback(wx, this, { newGroupError: '这个组名已被使用' }); return; }
     const draft = this.data.familyDraft.map(item => item.family === previous ? { ...item, family: name } : item);
     this.setData({ familyDraft: draft, familyGroups: buildGroups(draft, this.data.familyGroups.map(group => group.name === previous ? name : group.name)), shareReady: false, newGroupPanel: false });
   },

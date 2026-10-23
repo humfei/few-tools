@@ -1,6 +1,7 @@
+const { withTheme } = require('../../../utils/theme');
 const { countText, formatTextStats } = require('../../../utils/text-counter');
 
-Page({
+Page(withTheme(wx, {
   data: {
     text: '',
     stats: countText(''),
@@ -28,4 +29,4 @@ Page({
       },
     });
   },
-});
+}));

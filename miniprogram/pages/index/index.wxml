@@ -1,3 +1,4 @@
+<page-meta page-style="{{themeStyle}}" />
 <view class="page-shell">
   <view class="home-heading"><view><view class="brand-label">日常工具集</view><view class="home-title">几样工具，刚好够用</view></view><button class="settings-entry" bindtap="onSettings" aria-label="设置"><image class="settings-icon" src="/assets/icons/settings.svg" mode="aspectFit" /></button></view>
   <view class="search-bar">

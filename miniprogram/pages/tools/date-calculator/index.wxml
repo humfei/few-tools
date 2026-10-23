@@ -1,3 +1,4 @@
+<page-meta page-style="{{themeStyle}}" />
 <view class="page-shell">
   <view class="tool-tabs"><button class="tool-tab {{mode === 'difference' ? 'active' : ''}}" data-mode="difference" bindtap="onMode">日期间隔</button><button class="tool-tab {{mode === 'shift' ? 'active' : ''}}" data-mode="shift" bindtap="onMode">日期推算</button></view>
   <view class="surface tool-paper"><view class="tool-kicker">DATE / 日历上的计算</view>

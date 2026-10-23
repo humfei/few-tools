@@ -18,7 +18,7 @@ async function authorizeInvitation(wx, request, token) {
   if (!shareTicket) throw Object.assign(new Error('未获取到邀请凭证，请退出小程序后，从记账人新发送的邀请卡片重新进入'), { code: 'PRIVATE' });
   const login = await invoke(wx, 'login');
   const proof = await invoke(wx, 'authPrivateMessage', { shareTicket });
-  if (!proof.valid) throw Object.assign(new Error('这条邀请不是直接发送给你的，请联系记账人'), { code: 'PRIVATE' });
+  if (!proof.valid) throw Object.assign(new Error('邀请已过期或并非直接发给你，请联系记账人重新发送'), { code: 'PRIVATE' });
   await request('authorizeInvitation', { token, proof: { code: login.code, encryptedData: proof.encryptedData, iv: proof.iv } });
 }
 

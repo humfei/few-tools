@@ -1,7 +1,8 @@
+const { withTheme } = require('../../utils/theme');
 const { tools } = require('../../config/tools');
 const { STORAGE_KEY, orderTools, moveTool } = require('../../utils/tool-order');
 
-Page({
+Page(withTheme(wx, {
   data: { items: [], error: '', ready: false },
   onLoad() {
     try { this.setData({ items: orderTools(tools, wx.getStorageSync(STORAGE_KEY)), ready: true }); }
@@ -24,4 +25,4 @@ Page({
       catch (error) { this.setData({ error: '重置失败，原排序已保留。' }); }
     } });
   },
-});
+}));

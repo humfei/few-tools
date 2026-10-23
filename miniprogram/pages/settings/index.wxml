@@ -1,3 +1,4 @@
+<page-meta page-style="{{themeStyle}}" />
 <view class="page-shell settings-page">
   <button class="profile-card" bindtap="onProfileOpen" disabled="{{profileLoading}}" aria-label="修改我的信息">
     <image wx:if="{{profile.avatar}}" class="profile-avatar" binderror="onProfileImageError" src="{{profile.avatar}}" mode="aspectFill" /><view wx:else class="profile-avatar profile-avatar-empty">{{profile.nickname ? profile.nickname[0] : '我'}}</view>

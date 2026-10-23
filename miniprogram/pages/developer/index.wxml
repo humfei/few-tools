@@ -1,3 +1,4 @@
+<page-meta page-style="{{themeStyle}}" />
 <view class="page-shell developer-page">
   <view class="dev-header"><view><view class="page-title">开发者工具</view><view class="dev-subtitle">测试流程 · 数据管理</view></view><button class="quiet-button" disabled="{{busy}}" bindtap="refresh">刷新</button></view>
   <view class="notice error-notice" wx:if="{{error}}">{{error}}</view>

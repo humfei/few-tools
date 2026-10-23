@@ -1,3 +1,4 @@
+const { withTheme } = require('../../utils/theme');
 const { APP_INFO, NETWORK_DETAILS } = require('../../config/app-info');
 const { tools } = require('../../config/tools');
 const { RECORDS, inspectStorage, clearRecords } = require('../../utils/storage-manager');
@@ -5,7 +6,7 @@ const { formatBytes } = require('../../utils/image-compressor');
 const { profileMethods } = require('../../utils/user-profile');
 const { request } = require('../../utils/aa-cloud');
 
-Page({
+Page(withTheme(wx, {
   ...profileMethods(wx),
   data: {
     showDeveloper: false,
@@ -67,4 +68,4 @@ Page({
       complete: () => this.setData({ busy: false }),
     });
   },
-});
+}));

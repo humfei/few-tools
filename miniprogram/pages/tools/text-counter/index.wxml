@@ -1,3 +1,4 @@
+<page-meta page-style="{{themeStyle}}" />
 <view class="page-shell">
 
   <view class="surface input-panel">

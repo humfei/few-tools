@@ -1,2 +1,3 @@
+const { withTheme } = require('../../../utils/theme');
 const createPage = require('../aa-ledger/controller');
-Page(createPage(wx, true));
+Page(withTheme(wx, createPage(wx, true)));

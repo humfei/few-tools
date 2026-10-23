@@ -1,2 +1,3 @@
+const { withTheme } = require('../../../utils/theme');
 const createPage = require('./controller');
-Page(createPage(wx));
+Page(withTheme(wx, createPage(wx)));

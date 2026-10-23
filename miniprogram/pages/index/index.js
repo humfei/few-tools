@@ -1,9 +1,10 @@
+const { withTheme } = require('../../utils/theme');
 const { tools } = require('../../config/tools');
 const { filterTools } = require('../../utils/tool-catalog');
 const { APP_INFO } = require('../../config/app-info');
 const { STORAGE_KEY, orderTools } = require('../../utils/tool-order');
 
-Page({
+Page(withTheme(wx, {
   data: {
     filingNumber: APP_INFO.filingNumber,
     version: APP_INFO.version,
@@ -52,4 +53,4 @@ Page({
       path: '/pages/index/index',
     };
   },
-});
+}));

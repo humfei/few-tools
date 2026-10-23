@@ -1,3 +1,4 @@
+<page-meta page-style="{{themeStyle}}" />
 <template name="settlement">
   <view class="result-grid">
     <view class="result-column" wx:for="{{resultRows}}" wx:key="index">

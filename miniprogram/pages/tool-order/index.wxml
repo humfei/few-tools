@@ -1,3 +1,4 @@
+<page-meta page-style="{{themeStyle}}" />
 <view class="page-shell">
   <view class="order-heading">把常用的放在前面。</view>
   <view class="tool-note">点箭头调整顺序，常用的放前面。</view>

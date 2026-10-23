@@ -55,9 +55,4 @@ button.selected { color: var(--night-text, #222222); border-bottom: 4rpx solid v
 button.move-player { flex-shrink: 0; width: 68rpx; margin: 0; padding: 0; line-height: 72rpx; font-size: 30rpx; color: var(--night-secondary, #72664f); background: var(--night-soft, #f1ece2); border-radius: 10rpx; }
 button.move-player[disabled] { color: var(--night-muted, #c6c0b5); background: transparent; }
 
-@media (prefers-color-scheme: dark) {
-  .dialog {
-    background: #36322c;
-    box-shadow: 0 0 0 1rpx #605749, 0 24rpx 80rpx rgba(0, 0, 0, .55);
-  }
-}
+.dialog { background: var(--theme-modal-surface, #fffdf8); box-shadow: var(--theme-modal-shadow, none); }

@@ -1,5 +1,13 @@
 const { restoreLedger } = require('./ledger');
 
+function shareMemberIndices(source) {
+  const invited = new Set(source.freeMembers || []);
+  const representatives = source.settlementMode === 'family'
+    ? source.familyRepresentatives || [...new Set(source.familyNames)].map(name => source.familyNames.indexOf(name)) : [];
+  const payers = new Set(source.expenses.map(expense => expense.payer));
+  return source.members.map((_, i) => i).filter(i => !invited.has(i) || payers.has(i) || representatives.includes(i));
+}
+
 // 分享使用独立的数据副本。受邀成员的真实姓名不会返回小程序端。
 function shareLedger(value) {
   const source = restoreLedger(value);
@@ -46,4 +54,4 @@ function shareLedger(value) {
   return restoreLedger(result);
 }
 
-module.exports = { shareLedger };
+module.exports = { shareLedger, shareMemberIndices };

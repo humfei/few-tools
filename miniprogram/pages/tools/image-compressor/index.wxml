@@ -1,3 +1,4 @@
+<page-meta page-style="{{themeStyle}}" />
 <view class="page-shell image-tool {{mode === 'watermark' ? 'watermark-page' : ''}}">
   <view class="tool-tabs"><button class="tool-tab {{mode === 'compress' ? 'active' : ''}}" disabled="{{busy}}" data-mode="compress" bindtap="onMode">图片压缩</button><button class="tool-tab {{mode === 'watermark' ? 'active' : ''}}" disabled="{{busy}}" data-mode="watermark" bindtap="onMode">加水印</button></view>
   <view class="preview-stage">

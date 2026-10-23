@@ -1,3 +1,4 @@
+const { formFeedback } = require('../../../utils/form-feedback');
 const { STORAGE_KEY, amountToCents, money, createLedger, restoreLedger, summarize, validateExpense, paymentFields, parsePaymentTime, sortExpenses, configureSettlement, configureFreeMembers, expenseShares, configureRepresentatives } = require('../../../utils/aa-ledger');
 const { request } = require('../../../utils/aa-cloud');
 const { relativeTime } = require('../../../utils/relative-time');
@@ -16,21 +17,30 @@ module.exports = (wx, settlementPage = false) => ({
     inlineFocus: -1,
     newMemberPanel: false, newMemberIndex: -1, newMemberName: '', newMemberFamily: '', newMemberMe: false, newMemberError: '', newGroupPanel: false, newGroupName: '', newGroupOriginal: '', newGroupError: '', groupSuggestions: [], suggestionRound: 0, creatorPanel: false, createdInvite: false,
     invitedPanel: false, invitedChoices: [],
-    memberMenu: -1, teamPanel: false, teamChoice: '', bindingMember: -1, visitors: [], removingVisitor: null, preventVisitorRejoin: false,
-    settlementPage, managementPage: false, invitationPanel: false, pendingClaims: 0, listMode: false, memberView: false, books: [], identity: {}, hideInvited: true, claimPanel: false, claimChoices: [], claimIndex: -1, bindingsPanel: false, bindings: [],
+    memberMenu: -1, teamPanel: false, teamChoice: '', bindingMember: -1, invitationGroups: [],
+    settlementPage, managementPage: false, invitationPanel: false, listMode: false, memberView: false, books: [], identity: {}, hideInvited: true, claimPanel: false, claimChoices: [], claimIndex: -1, bindingsPanel: false, bindings: [],
     identityPanel: false, identityName: '', identityGroup: '', identityError: '', identitySaving: false, ready: false, blocked: false, invitationUnavailable: false, invitationMessage: '', error: '', titleInput: '', namesInput: '',
     title: '', members: [], expenses: [], rows: [], transfers: [], transferStatus: {}, transferSaving: false, transferError: '', total: '0.00',
     tab: settlementPage ? 'settlement' : 'expenses', editing: false, editId: '', note: '', amount: '', payer: -1, participants: [], choices: [], paymentDate: '', paymentTime: '',
     settlementMode: 'personal', draftMode: 'personal', familyDraft: [], configuring: false, freeNames: [], freeNamesText: '',
-    visibleRows: [], detail: null, sharePanel: false, transferPanel: false, memberIndex: null, creatorIndex: -1, memberAvatars: {}, averageCents: null, personalStats: null, overviewSummary: null, averageCost: '0.00',
+    visibleRows: [], detail: null, sharePanel: false, transferPanel: false, memberIndex: null, creatorIndex: -1, memberAvatars: {}, overviewMembers: [], averageCents: null, personalStats: null, overviewSummary: null, averageCost: '0.00',
     familyGroups: [], memberBindings: [], selectedCount: 0, groupStyle: 0, groupStyles: GROUP_STYLES.map((item) => item.name),
-    loading: false, busy: false, sharePreparing: false, shareError: '', bindingsLoading: false, readOnly: false, conflict: false, shareToken: '', shareReady: false, cloudReady: false,
+    loading: false, busy: false, sharePreparing: false, shareError: '', bindingsLoading: false, readOnly: false, canAddExpense: false, editableExpenseIds: [], editorMembers: [], conflict: false, shareToken: '', shareReady: false, cloudReady: false,
   },
   cloudRequest(action, data) { return request(wx, action, data); },
-  async onLoad(options = {}) {
-    this.invitationEpoch = (this.invitationEpoch || 0) + 1;
-    this.invitationCache = null;
-    this.setData({ sharePreparing: false, shareReady: false });
+  onLoad(options = {}) { return this.loadLedger(options); },
+  async refreshLedger() {
+    if (this.refreshingLedger) return;
+    this.refreshingLedger = true;
+    try { return await this.loadLedger(this.options, true); }
+    finally { this.refreshingLedger = false; }
+  },
+  async loadLedger(options = {}, preserve = false) {
+    if (!preserve) {
+      this.invitationEpoch = (this.invitationEpoch || 0) + 1;
+      this.invitationCache = null;
+      this.setData({ sharePreparing: false, shareReady: false });
+    }
     const firstLoad = !this.options;
     if (firstLoad) this.skipFirstShow = true;
     this.options = options;
@@ -39,12 +49,12 @@ module.exports = (wx, settlementPage = false) => ({
     // 旧版本地账本已停用，仅清理这一项，不读取或迁移到云端。
     try { wx.removeStorageSync(STORAGE_KEY); } catch (error) { /* 清理失败下次重试，不影响云端使用。 */ }
     const shared = Object.prototype.hasOwnProperty.call(options, 'share') || Object.prototype.hasOwnProperty.call(options, 'member');
-    this.setData({ managementPage: options.manage === '1' && !!options.id && !shared, invitationPanel: false, invitationUnavailable: false, invitationMessage: '', loading: true, blocked: false, error: '', cloudReady: false, readOnly: shared, memberView: Object.prototype.hasOwnProperty.call(options, 'member'), detail: null, identityPanel: false });
-    if (wx.hideShareMenu) wx.hideShareMenu();
+    if (!preserve) this.setData({ managementPage: options.manage === '1' && !!options.id && !shared, invitationPanel: false, invitationUnavailable: false, invitationMessage: '', loading: true, blocked: false, error: '', cloudReady: false, readOnly: shared, canAddExpense: false, editableExpenseIds: [], memberView: Object.prototype.hasOwnProperty.call(options, 'member'), detail: null, identityPanel: false });
+    if (!preserve && wx.hideShareMenu) wx.hideShareMenu();
     try {
       if (!shared && !options.id && !options.new) {
         this.setData({ listMode: true });
-        await this.loadBooks();
+        await this.loadBooks(preserve);
         return;
       }
       this.setData({ listMode: false });
@@ -57,8 +67,8 @@ module.exports = (wx, settlementPage = false) => ({
         return;
       }
       if (shared) {
-        if (options.private === '1' && options.share) await authorizeInvitation(wx, this.cloudRequest.bind(this), options.share);
-        if (options.invite && options.share) {
+        if (!preserve && options.private === '1' && options.share) await authorizeInvitation(wx, this.cloudRequest.bind(this), options.share);
+        if (options.share && !preserve) {
           const choices = await this.cloudRequest('joinOptions', { token: options.share });
           if (!choices.bound) {
             this.setData({ profile: choices.profile || {}, nicknameInput: choices.profile?.nickname || '', avatarDraft: '', profileError: '' });
@@ -67,6 +77,9 @@ module.exports = (wx, settlementPage = false) => ({
           }
         }
         const snapshot = options.member ? await this.cloudRequest('viewMember', { memberBook: options.member }) : await this.cloudRequest(options.invite ? 'viewInvitation' : 'viewShare', { token: options.share });
+        this.memberBook = snapshot.memberBook || options.member || '';
+        this.setData({ blocked: false, error: '' });
+        this.setData({ canAddExpense: !!snapshot.canAddExpense, editableExpenseIds: snapshot.editableExpenseIds || [] });
         this.setData({ transferStatus: snapshot.transferStatus || {}, identity: snapshot.identity || {}, hideInvited: snapshot.hideInvited !== false, memberAvatars: snapshot.avatars || {}, memberIndex: Number.isInteger(snapshot.memberIndex) ? snapshot.memberIndex : null, averageCents: Number.isInteger(snapshot.averageCents) ? snapshot.averageCents : null });
         this.ledger = restoreLedger(snapshot.ledger);
         this.render();
@@ -76,6 +89,8 @@ module.exports = (wx, settlementPage = false) => ({
       }
       this.ledgerId = options.id || 'legacy';
       const state = await this.cloudRequest('load', { ledgerId: this.ledgerId });
+      if (preserve && !state.ledger) { const error = new Error('账本已不存在'); error.code = 'NOT_FOUND'; throw error; }
+      this.setData({ blocked: false, error: '' });
       this.revision = state.revision;
       this.pendingWrite = null;
       this.ledger = state.ledger ? restoreLedger(state.ledger) : null;
@@ -84,25 +99,42 @@ module.exports = (wx, settlementPage = false) => ({
       else this.setData({ ready: false });
       this.setData({ cloudReady: true, shareToken: state.shareToken || '', shareReady: false, conflict: false, editing: false, configuring: false });
       if (this.ledger && this.data.managementPage) this.onConfigure();
-      else if (this.ledger) this.refreshPendingClaims();
 
     } catch (error) {
+      if (preserve && !['AUTH', 'PRIVATE', 'SHARE', 'CLAIM', 'NOT_FOUND'].includes(error.code)) {
+        wx.showToast({ title: error.message || '更新失败，请稍后下拉重试', icon: 'none' });
+        return false;
+      }
       const invitationUnavailable = shared && ['PRIVATE', 'SHARE', 'CLAIM', 'NOT_FOUND'].includes(error.code);
       this.setData({ blocked: true, invitationUnavailable, invitationMessage: invitationUnavailable ? (['PRIVATE', 'CLAIM'].includes(error.code) ? error.message : '邀请已失效，请联系记账人重新邀请') : '', ...(invitationUnavailable ? { ready: false, invitationProfile: false } : {}), error: error.message || '账本读取失败，原记录未被覆盖' });
-    } finally { this.setData({ loading: false }); }
+    } finally { this.setData({ loading: false }); this.prewarmInvitation(); }
   },
-  async loadBooks() {
-    this.setData({ loading: true, blocked: false, error: '' });
+  onUnload() { this.invitationEpoch = (this.invitationEpoch || 0) + 1; },
+  prewarmInvitation() {
+    const epoch = this.invitationEpoch;
+    const run = () => {
+      if (this.invitationEpoch !== epoch || !this.ledger || !this.data.ready || !this.data.cloudReady || this.data.listMode || this.data.readOnly || this.data.managementPage || this.data.blocked || this.data.busy) return;
+      this.onPrepareShare(true);
+    };
+    // 等页面和封面 canvas 就绪，不阻塞账本内容展示。
+    if (wx.nextTick) wx.nextTick(run);
+    else run();
+  },
+  async loadBooks(preserve = false) {
+    if (this.loadingBooks) return;
+    this.loadingBooks = true;
+    if (!preserve) this.setData({ loading: true, blocked: false, error: '' });
     try {
       const state = await this.cloudRequest('list');
-      this.setData({ books: state.books.map((item) => ({ ...item, amount: money(item.total), date: item.updatedAt ? paymentFields(item.updatedAt).paymentDate : '' })), cloudReady: true });
-    } catch (error) { this.setData({ blocked: true, error: error.message || '账本暂时打不开，请重试' }); }
-    finally { this.setData({ loading: false }); }
+      this.setData({ blocked: false, error: '', books: state.books.map((item) => ({ ...item, amount: money(item.total), date: item.updatedAt ? paymentFields(item.updatedAt).paymentDate : '' })), cloudReady: true });
+    } catch (error) {
+      if (preserve) wx.showToast({ title: error.message || '更新失败，请稍后下拉重试', icon: 'none' });
+      else this.setData({ blocked: true, error: error.message || '账本暂时打不开，请重试' });
+    } finally { this.loadingBooks = false; this.setData({ loading: false }); }
   },
   onShow() {
     if (this.skipFirstShow) { this.skipFirstShow = false; return; }
-    if (this.data.listMode) return this.loadBooks();
-    if (!this.data.managementPage) return this.refreshPendingClaims();
+    if (this.data.listMode) return this.loadBooks(this.data.cloudReady);
   },
   async onPullDownRefresh() {
     try {
@@ -111,7 +143,9 @@ module.exports = (wx, settlementPage = false) => ({
         wx.showToast({ title: '请先保存或取消编辑', icon: 'none' });
         return;
       }
-      await this.onRetry();
+      if (this.data.listMode) await this.loadBooks(this.data.cloudReady);
+      else if (this.data.ready && !this.data.blocked) await this.refreshLedger();
+      else await this.onRetry();
     } finally { if (wx.stopPullDownRefresh) wx.stopPullDownRefresh(); }
   },
   onOpenBook(event) {
@@ -123,15 +157,6 @@ module.exports = (wx, settlementPage = false) => ({
     const book = this.data.books.find((item) => item.id === event.currentTarget.dataset.id);
     if (!book || book.joined || this.data.busy) return;
     wx.navigateTo({ url: `/pages/tools/aa-ledger/index?id=${encodeURIComponent(book.id)}&manage=1` });
-  },
-  async refreshPendingClaims() {
-    if (!this.ledger || this.data.readOnly || this.data.managementPage) return;
-    const ledgerId = this.ledgerId;
-    try {
-      const result = await this.cloudRequest('bindings', { ledgerId });
-      if (this.ledgerId !== ledgerId || this.data.invitationPanel || this.data.busy) return;
-      this.setData({ pendingClaims: (result.claims || []).filter(item => item.status === 'pending').length });
-    } catch (error) { /* 徽标更新失败不阻断账本查看；打开邀请时可以重试。 */ }
   },
   onDeleteBook(event) {
     if (this.data.busy || this.data.readOnly || !this.data.listMode) return;
@@ -183,7 +208,7 @@ module.exports = (wx, settlementPage = false) => ({
   },
   onClaimClose() { if (!this.data.busy && this.data.ready) this.setData({ claimPanel: false }); },
   onIdentityOpen() {
-    if (this.data.busy || this.data.loading || !this.data.readOnly || this.data.identity.status === 'owner') return;
+    if (this.data.busy || this.data.loading || !this.data.readOnly || this.data.identity.status === 'owner' || this.data.identity.readOnly) return;
     if (this.data.identity.status !== 'confirmed') return this.onClaimOpen();
     this.setData({ identityPanel: true, identityName: this.data.identity.name || (this.ledger && this.ledger.members[this.data.memberIndex]) || '', identityGroup: this.data.identity.groupName || '', identityError: '' });
   },
@@ -194,18 +219,18 @@ module.exports = (wx, settlementPage = false) => ({
     if (['identityName', 'identityGroup'].includes(field)) this.setData({ [field]: event.detail.value, identityError: '' });
   },
   async onIdentitySave() {
-    if (this.data.identitySaving || this.data.busy || !this.data.readOnly || this.data.identity.status !== 'confirmed') return;
+    if (this.data.identitySaving || this.data.busy || !this.data.readOnly || this.data.identity.status !== 'confirmed' || this.data.identity.readOnly) return;
     const name = this.data.identityName.trim();
     const groupName = this.data.identityGroup.trim();
-    if (!name || name.length > 12) { this.setData({ identityError: '名称请填写 1–12 字' }); return; }
-    if (this.data.identity.canRenameGroup && (!groupName || groupName.length > 12)) { this.setData({ identityError: '组名请填写 1–12 字' }); return; }
+    if (!name || name.length > 12) { formFeedback(wx, this, { identityError: '名称请填写 1–12 字' }); return; }
+    if (this.data.identity.canRenameGroup && (!groupName || groupName.length > 12)) { formFeedback(wx, this, { identityError: '组名请填写 1–12 字' }); return; }
     this.setData({ identitySaving: true, identityError: '' });
     try {
       await this.cloudRequest('updateMemberInfo', { ...(this.options.member ? { memberBook: this.options.member } : { token: this.options.share }), name, ...(this.data.identity.canRenameGroup ? { groupName } : {}) });
       this.setData({ identityPanel: false });
-      await this.onRetry();
+      await this.refreshLedger();
       if (!this.data.blocked) wx.showToast({ title: '已保存', icon: 'success' });
-    } catch (error) { this.setData({ identityError: error.message || '保存失败，请重试' }); }
+    } catch (error) { formFeedback(wx, this, { identityError: error.message || '保存失败，请重试' }); }
     finally { this.setData({ identitySaving: false }); }
   },
   onCopyClaimCode() {
@@ -253,7 +278,7 @@ module.exports = (wx, settlementPage = false) => ({
     wx.showActionSheet({ itemList: ['自定义组名', ...GROUP_STYLES.map((item) => item.name)], success: ({ tapIndex }) => edit(tapIndex === 0 ? previous : nextGroupName(existing, tapIndex - 1)) });
   },
   onRenameSelf() {
-    if (this.data.busy || !this.data.readOnly || this.data.identity.status !== 'confirmed') return;
+    if (this.data.busy || !this.data.readOnly || this.data.identity.status !== 'confirmed' || this.data.identity.readOnly) return;
     wx.showModal({ title: '修改我的名称', editable: true, placeholderText: '填写新名字（1–12 字）',
       success: async (result) => {
         if (!result.confirm || this.data.busy) return;
@@ -271,9 +296,9 @@ module.exports = (wx, settlementPage = false) => ({
   },
   async onClaimSubmit() {
     if (this.data.busy || !this.data.readOnly || this.data.claimIndex < 0 || ['confirmed', 'owner'].includes(this.data.identity.status)) return;
-    if (!this.data.avatarDraft && !this.data.profile.avatar) { this.setData({ claimError: '请先选择头像，方便大家认出你' }); return; }
+    if (!this.data.avatarDraft && !this.data.profile.avatar) { formFeedback(wx, this, { claimError: '请先选择头像，方便大家认出你' }); return; }
     const nickname = (this.data.nicknameInput || '').trim() || this.data.claimName.slice(0, 10);
-    if (!nickname || nickname.length > 10 || this.data.nicknameValid === false) { this.setData({ claimError: '昵称请填写 1–10 字' }); return; }
+    if (!nickname || nickname.length > 10 || this.data.nicknameValid === false) { formFeedback(wx, this, { claimError: '昵称请填写 1–10 字' }); return; }
     this.setData({ busy: true, joining: true, error: '', claimError: '' });
     try {
       if (this.data.avatarDraft || nickname !== this.data.profile.nickname) {
@@ -289,7 +314,7 @@ module.exports = (wx, settlementPage = false) => ({
       if (error.code === 'CONFLICT') {
         try { const choices = await this.cloudRequest('joinOptions', { token: this.options.share }); this.setData({ claimChoices: choices.members, claimRevision: choices.revision, claimIndex: -1, claimName: '' }); } catch (_) { /* 保留错误供重试 */ }
       }
-      this.setData({ claimError: error.message, claimPanel: true });
+      formFeedback(wx, this, { claimError: error.message, claimPanel: true });
     }
     finally { this.setData({ busy: false, joining: false }); }
   },
@@ -298,7 +323,7 @@ module.exports = (wx, settlementPage = false) => ({
     this.setData({ bindingsLoading: true, error: '' });
     try {
       const result = await this.cloudRequest('bindings', { ledgerId: this.ledgerId });
-      this.setData({ bindings: result.claims, visitors: result.visitors || [] });
+      this.setData({ bindings: result.claims });
       this.refreshMemberBindings();
     } catch (error) { this.setData({ error: error.message }); }
     finally { this.setData({ bindingsLoading: false }); }
@@ -316,7 +341,7 @@ module.exports = (wx, settlementPage = false) => ({
         this.setData({ busy: true, error: '' });
         try {
           const response = await this.cloudRequest('reviewClaim', { ledgerId: this.ledgerId, claimId: id, decision });
-          this.setData({ bindings: response.claims, visitors: response.visitors || [], bindingMember: -1 });
+          this.setData({ bindings: response.claims, bindingMember: -1 });
           if (this.data.configuring || this.data.invitationPanel) await this.reloadManagedMembers();
           else this.refreshMemberBindings();
         } catch (error) { this.setData({ error: error.message, bindingsPanel: false }); }
@@ -332,17 +357,17 @@ module.exports = (wx, settlementPage = false) => ({
   },
   onOwnLedger() { wx.reLaunch({ url: '/pages/tools/aa-ledger/index' }); },
   prepareInvitationCover() { return createInvitationCover(wx, this.ledger.title); },
-  async onPrepareShare() {
+  async onPrepareShare(background = false) {
     if (this.data.busy || this.data.sharePreparing || this.data.readOnly || !this.data.cloudReady) return;
     if (this.data.configuring && this.memberDraftOriginal !== this.memberDraftKey()) {
-      wx.showToast({ title: '请先保存成员设置', icon: 'none' });
+      if (background !== true) wx.showToast({ title: '请先保存成员设置', icon: 'none' });
       return;
     }
     const epoch = this.invitationEpoch;
     const ledgerId = this.ledgerId;
     const title = this.ledger.title;
     const cache = this.invitationCache;
-    // 仅在当前账本页面短期复用；重载或停止邀请后重新获取，避免跨账号复用。
+    // 仅在当前账本页面短期复用；重载后重新获取，避免跨账号复用。
 
     const reusable = cache && cache.ledgerId === ledgerId && cache.shareToken === this.data.shareToken && cache.expiresAt > Date.now();
 
@@ -366,33 +391,23 @@ module.exports = (wx, settlementPage = false) => ({
     } catch (error) {
       if (this.invitationEpoch !== epoch) return;
       this.invitationCache = null;
-      this.setData({ shareError: error.message, conflict: error.code === 'CONFLICT' });
+      this.setData({ shareError: error.message });
     } finally { if (this.invitationEpoch === epoch) this.setData({ sharePreparing: false }); }
-  },
-  async onRevokeShare() {
-    if (this.data.busy || this.data.sharePreparing || this.data.readOnly) return;
-    this.setData({ busy: true, error: '' });
-    try {
-      await this.cloudRequest('revoke', { ledgerId: this.ledgerId, revision: this.revision });
-      this.invitationCache = null;
-      this.setData({ shareToken: '', shareReady: false, shareError: '' });
-    } catch (error) { this.setData({ error: error.message }); }
-    finally { this.setData({ busy: false }); }
   },
   onCloseShare() { this.setData({ sharePanel: false }); },
   onTransfersOpen() { if (this.data.ready && !this.data.busy) this.setData({ transferPanel: true }); },
   onTransfersClose() { this.setData({ transferPanel: false }); },
   onTransferStatus(event) {
-    if (this.data.readOnly || this.data.transferSaving) return;
+    if (this.data.transferSaving) return;
     const index = Number(event.currentTarget.dataset.index);
     const item = this.data.transfers[index];
-    if (!item) return;
+    if (!item || (this.data.readOnly && !item.canEdit)) return;
     const status = this.data.transferStatus;
     wx.showModal({ title: item.paid ? '取消已转账标记？' : '标记为已转账？', content: `${item.from} → ${item.to}，¥${item.amount}`, confirmText: '确定', success: async result => {
-      if (!result.confirm || this.data.readOnly || this.data.transferSaving) return;
+      if (!result.confirm || (this.data.readOnly && !item.canEdit) || this.data.transferSaving) return;
       this.setData({ transferSaving: true, transferError: '' });
       try {
-        const saved = await this.cloudRequest('setTransferStatus', { ledgerId: this.ledgerId, index, key: status.key, version: status.version, paid: !item.paid });
+        const saved = await this.cloudRequest(this.data.readOnly ? 'setMemberTransferStatus' : 'setTransferStatus', { ...(this.data.readOnly ? { memberBook: this.memberBook } : { ledgerId: this.ledgerId }), index: this.data.readOnly ? status.indices[index] : index, key: status.key, version: status.version, paid: !item.paid });
         this.setData({ transferStatus: saved, transfers: this.data.transfers.map((row, i) => ({ ...row, paid: !!saved.paid[i] })) });
       } catch (error) { this.setData({ transferError: error.message || '保存失败，请重试' }); }
       finally { this.setData({ transferSaving: false }); }
@@ -418,7 +433,7 @@ module.exports = (wx, settlementPage = false) => ({
   },
   async commit(ledger) {
     if (this.data.readOnly || this.data.busy || !this.data.cloudReady || this.data.conflict) return false;
-    try { if (ledger) summarize(ledger); } catch (error) { this.setData({ error: error.message }); return false; }
+    try { if (ledger) summarize(ledger); } catch (error) { formFeedback(wx, this, { error: error.message }); return false; }
     const serialized = JSON.stringify({ ledger, creatorIndex: !this.data.ready ? this.data.creatorIndex : null });
     if (!this.pendingWrite || this.pendingWrite.serialized !== serialized) this.pendingWrite = { serialized, requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` };
     this.setData({ busy: true, error: '' });
@@ -435,9 +450,9 @@ module.exports = (wx, settlementPage = false) => ({
       this.setData({ error: '', shareToken: state.shareToken || '', shareReady: false });
       return true;
     } catch (error) {
-      this.setData({ error: error.message || '没有保存成功，请重试，已填写的内容还在', conflict: error.code === 'CONFLICT' });
+      formFeedback(wx, this, { error: error.message || '没有保存成功，请重试，已填写的内容还在', conflict: error.code === 'CONFLICT' });
       return false;
-    } finally { this.setData({ busy: false }); }
+    } finally { this.setData({ busy: false }); if (!this.data.error) this.prewarmInvitation(); }
   },
   async onCreate() {
     try {
@@ -448,11 +463,16 @@ module.exports = (wx, settlementPage = false) => ({
       if (ledger.settlementMode === 'family') ledger = configureRepresentatives(ledger, this.data.familyDraft.map((item, index) => item.representative ? index : -1).filter((index) => index >= 0));
       ledger = configureFreeMembers(ledger, this.data.familyDraft.map((item, index) => item.free ? index : -1).filter((index) => index >= 0));
       await this.commit(ledger);
-    } catch (error) { this.setData({ error: error.message }); }
+    } catch (error) { formFeedback(wx, this, { error: error.message }); }
   },
   render() {
     const ledger = this.ledger;
     const result = summarize(ledger);
+    const representatives = ledger.settlementMode === 'family'
+      ? result.accounts.map(account => ledger.members.indexOf(account.representative)) : [];
+    const overviewMembers = [...new Set([...representatives, ...ledger.members.map((_, index) => index)])]
+      .filter(index => index >= 0).slice(0, 3)
+      .map(index => ({ index, name: ledger.members[index], avatar: this.data.memberAvatars[index] || '' }));
     const myIndex = !this.data.readOnly || (['confirmed', 'owner'].includes(this.data.identity.status) && !this.data.hideInvited) ? this.data.memberIndex : null;
     const me = Number.isInteger(myIndex) ? result.members[myIndex] : null;
     const group = me && ledger.settlementMode === 'family' ? result.accounts.find((item) => item.name === ledger.familyNames[myIndex]) : null;
@@ -472,7 +492,7 @@ module.exports = (wx, settlementPage = false) => ({
     const colorOf = (name) => ledger.settlementMode === 'family' ? (colors.find((group) => group.name === name) || {}).color || '' : '';
     const rows = result.accounts.map((member, index) => ({ index, name: member.name, color: colorOf(member.name), people: member.people ? member.people.filter((name) => !this.data.readOnly || !this.data.hideInvited || publicNames.includes(name)).join('、') : '', paid: money(member.paid), share: money(member.share), balance: money(Math.abs(member.balance)), label: member.balance > 0 ? '应收' : member.balance < 0 ? '应付' : '已平', positive: member.balance > 0, visible: member.paid !== 0 || member.share !== 0 }));
     this.setData({
-      ready: true, title: ledger.title, members: this.data.readOnly ? publicNames : ledger.members, total: money(result.total), settlementMode: ledger.settlementMode || 'personal',
+      overviewMembers, ready: true, title: ledger.title, members: this.data.readOnly ? publicNames : ledger.members, total: money(result.total), settlementMode: ledger.settlementMode || 'personal',
       averageCost: money(this.data.readOnly && this.data.averageCents !== null ? this.data.averageCents : Math.round(result.total / ledger.members.length)),
       overviewSummary,
       personalStats: me ? { cost: money(me.share), paid: money(me.paid), groupCost: group ? money(group.share) : null } : null,
@@ -483,13 +503,13 @@ module.exports = (wx, settlementPage = false) => ({
         const relativePayment = relativeTime(expense.paidAt);
         const free = ledger.freeMembers || [];
         const myShare = me ? expenseShares(ledger, expense).find((item) => item.index === myIndex) : null;
-        return { ...expense, relativePayment, payerAvatar: this.data.memberAvatars[expense.payer] || '', myShare: me ? money(myShare ? myShare.cents : 0) : null, payingCount: expense.participants.filter((index) => !free.includes(index)).length, paymentLabel: fields ? `${fields.paymentDate} ${fields.paymentTime}` : '未记录付款时间', amount: money(expense.cents), payerName: ledger.members[expense.payer], people: expense.participants.map((index) => ledger.members[index] + (free.includes(index) ? '（受邀）' : '')).join('、') };
+        return { ...expense, canEdit: !this.data.readOnly || this.data.editableExpenseIds.includes(expense.id), relativePayment, payerAvatar: this.data.memberAvatars[expense.payer] || '', myShare: me ? money(myShare ? myShare.cents : 0) : null, payingCount: expense.participants.filter((index) => !free.includes(index)).length, paymentLabel: fields ? `${fields.paymentDate} ${fields.paymentTime}` : '未记录付款时间', amount: money(expense.cents), payerName: ledger.members[expense.payer], people: expense.participants.map((index) => ledger.members[index] + (free.includes(index) ? '（受邀）' : '')).join('、') };
       }),
       rows, visibleRows: rows.filter((row) => row.visible), detail: null,
       transfers: result.transfers.map((transfer, index) => {
         const from = result.accounts[transfer.from].representative || result.accounts[transfer.from].name;
         const to = result.accounts[transfer.to].representative || result.accounts[transfer.to].name;
-        return { from, to, paid: !!(this.data.transferStatus.paid || [])[index], fromAvatar: this.data.memberAvatars[ledger.members.indexOf(from)] || '', toAvatar: this.data.memberAvatars[ledger.members.indexOf(to)] || '', fromColor: colorOf(result.accounts[transfer.from].name), toColor: colorOf(result.accounts[transfer.to].name), amount: money(transfer.cents) };
+        return { from, to, canEdit: !this.data.readOnly || !!(this.data.transferStatus.editable || [])[index], paid: !!(this.data.transferStatus.paid || [])[index], fromAvatar: this.data.memberAvatars[ledger.members.indexOf(from)] || '', toAvatar: this.data.memberAvatars[ledger.members.indexOf(to)] || '', fromColor: colorOf(result.accounts[transfer.from].name), toColor: colorOf(result.accounts[transfer.to].name), amount: money(transfer.cents) };
       }),
     });
   },
@@ -515,7 +535,11 @@ module.exports = (wx, settlementPage = false) => ({
     return JSON.stringify({ mode: this.data.draftMode, members: this.data.familyDraft.map(({ name, family, free, representative }) => ({ name, family, free, representative })) });
   },
   refreshMemberBindings() {
-    this.setData({ pendingClaims: this.data.bindings.filter(item => item.status === 'pending').length, memberBindings: this.ledger.members.map((name, index) => ({
+    const grouped = this.ledger.settlementMode === 'family';
+    const names = grouped ? [...new Set(this.ledger.familyNames)] : ['成员'];
+    const colors = buildGroups(this.ledger.members.map((name, index) => ({ name, family: this.ledger.familyNames ? this.ledger.familyNames[index] : '' })));
+    const invitationGroups = names.map(name => ({ name, color: (colors.find(group => group.name === name) || {}).color || '', grouped, members: this.ledger.members.flatMap((member, index) => !grouped || this.ledger.familyNames[index] === name ? [{ name: member, index }] : []) }));
+    this.setData({ invitationGroups, memberBindings: this.ledger.members.map((name, index) => ({
       own: index === this.data.memberIndex,
       confirmed: this.data.bindings.some((claim) => claim.name === name && claim.status === 'confirmed'),
       pending: this.data.bindings.some((claim) => claim.name === name && claim.status === 'pending'),
@@ -525,7 +549,7 @@ module.exports = (wx, settlementPage = false) => ({
   async onInvitationContinue(event) {
     if (this.data.joining || this.data.profileSaving || this.data.loading) return;
     if (event && event.detail && event.detail.value && typeof event.detail.value.nickname === 'string') this.setData({ nicknameInput: event.detail.value.nickname });
-    if (!this.data.avatarDraft && !this.data.profile.avatar) { this.setData({ profileError: '请选择头像' }); return; }
+    if (!this.data.avatarDraft && !this.data.profile.avatar) { formFeedback(wx, this, { profileError: '请选择头像' }); return; }
     this.setData({ joining: true });
     try {
       await profileMethods(wx).onProfileSave.call(this);
@@ -571,42 +595,6 @@ module.exports = (wx, settlementPage = false) => ({
     this.onConfigure(true);
     if (this.data.invitationPanel) this.setData({ configuring: false });
   },
-  onRemoveVisitor(event) {
-    if (this.data.busy || this.data.readOnly) return;
-    const visitor = this.data.visitors.find(item => item.id === event.currentTarget.dataset.id);
-    if (visitor) this.setData({ removingVisitor: { id: visitor.id, nickname: visitor.nickname || '游客' }, preventVisitorRejoin: false });
-  },
-  onVisitorRejoinOption(event) {
-    if (!this.data.busy) this.setData({ preventVisitorRejoin: event.detail.value.includes('block') });
-  },
-  onRemoveVisitorClose() { if (!this.data.busy) this.setData({ removingVisitor: null, preventVisitorRejoin: false }); },
-  async onRemoveVisitorConfirm() {
-    const visitor = this.data.removingVisitor;
-    if (!visitor || this.data.busy || this.data.readOnly) return;
-    this.setData({ busy: true, error: '' });
-    try {
-      const response = await this.cloudRequest('removeVisitor', { ledgerId: this.ledgerId, visitorId: visitor.id, preventRejoin: this.data.preventVisitorRejoin });
-      this.setData({ bindings: response.claims, visitors: response.visitors || [], removingVisitor: null, preventVisitorRejoin: false });
-      this.refreshMemberBindings();
-    } catch (error) { this.setData({ error: error.message }); }
-    finally { this.setData({ busy: false }); }
-  },
-  onBindVisitor(event) {
-    if (this.data.busy) return;
-    const index = this.data.bindingMember;
-    const visitor = this.data.visitors.find((item) => item.id === event.currentTarget.dataset.id);
-    if (!visitor || !this.ledger.members[index]) return;
-    wx.showModal({ title: '绑定成员', content: `将「${visitor.nickname}」绑定为「${this.ledger.members[index]}」？绑定后使用对方的头像和昵称。`, success: async (result) => {
-      if (!result.confirm || this.data.busy) return;
-      this.setData({ busy: true, error: '' });
-      try {
-        const response = await this.cloudRequest('bindVisitor', { ledgerId: this.ledgerId, visitorId: visitor.id, index });
-        this.setData({ bindings: response.claims, visitors: response.visitors || [], bindingMember: -1 });
-        await this.reloadManagedMembers();
-      } catch (error) { this.setData({ error: error.message }); }
-      finally { this.setData({ busy: false }); }
-    } });
-  },
   onMembersAction(event) {
     const { action, id, decision } = event.detail;
     if (this.data.busy) return;
@@ -614,7 +602,6 @@ module.exports = (wx, settlementPage = false) => ({
     if (action === 'invite') return this.onPrepareShare();
     if (action === 'refresh') return this.onBindingsOpen();
     if (action === 'review') return this.onReviewClaim({ currentTarget: { dataset: { id, decision } } });
-    if (action === 'revoke') return this.onRevokeShare();
     if (action === 'close') {
       if (this.data.invitationPanel) { this.setData({ invitationPanel: false, bindingMember: -1, error: '' }); return; }
       if (this.memberDraftOriginal !== this.memberDraftKey()) {
@@ -628,7 +615,11 @@ module.exports = (wx, settlementPage = false) => ({
     const expense = this.ledger.expenses.find((item) => item.id === event.currentTarget.dataset.id);
     if (!expense) return;
     const shares = expenseShares(this.ledger, expense).map((item) => ({ ...item, amount: money(item.cents), family: this.ledger.settlementMode === 'family' ? this.ledger.familyNames[item.index] : '' }));
-    this.setData({ detail: { title: expense.note, subtitle: `${this.ledger.members[expense.payer]} 垫付 · 总额 ¥${money(expense.cents)}`, expenses: [{ id: expense.id, shares }] } });
+    const grouped = this.ledger.settlementMode === 'family';
+    const allGroups = buildGroups(this.ledger.members.map((name, index) => ({ name, family: this.ledger.familyNames?.[index] || '' })));
+    const groups = grouped ? allGroups.map((group) => ({ name: group.name, color: group.color, members: shares.filter((item) => item.family === group.name) })).filter((group) => group.members.length) : [{ name: '', members: shares }];
+    const canEdit = !this.data.readOnly || (this.data.canAddExpense && this.data.editableExpenseIds.includes(expense.id));
+    this.setData({ detail: { id: expense.id, canEdit, canDelete: !this.data.readOnly, groups, title: expense.note, subtitle: `${this.ledger.members[expense.payer]} 垫付 · 总额 ¥${money(expense.cents)}`, expenses: [{ id: expense.id, shares }] } });
   },
   onAccountDetail(event) {
     const row = this.data.rows[Number(event.currentTarget.dataset.index)];
@@ -768,7 +759,7 @@ module.exports = (wx, settlementPage = false) => ({
         this.setData({ configuring: false });
         if (this.data.managementPage && wx.navigateBack) wx.navigateBack();
       }
-    } catch (error) { this.setData({ error: error.message }); }
+    } catch (error) { formFeedback(wx, this, { error: error.message }); }
   },
   onCancelConfiguration() { if (this.data.managementPage) { wx.navigateBack(); return; } this.onClearFamilySelection(); this.setData({ configuring: false, memberMenu: -1, bindingMember: -1, teamPanel: false, invitedPanel: false, error: '' }); },
   onTab(event) {
@@ -776,38 +767,67 @@ module.exports = (wx, settlementPage = false) => ({
     if (this.data.busy || this.data.editing || this.data.configuring || !['expenses', 'settlement'].includes(tab)) return;
     this.setData({ tab, detail: null });
   },
-  onAdd(event) {
-    if (this.data.readOnly || this.data.busy) return;
+  async onAdd(event) {
+    if (this.data.busy || (this.data.readOnly && !this.data.canAddExpense)) return;
+    const selectedId = event.currentTarget.dataset.id;
+    if (this.data.readOnly && selectedId && !this.data.editableExpenseIds.includes(selectedId)) return;
+    if (this.data.readOnly) {
+      this.setData({ busy: true, error: '' });
+      try { this.expenseEditor = await this.cloudRequest('memberExpenseEditor', { memberBook: this.memberBook, ...(selectedId ? { expenseId: selectedId } : {}) }); }
+      catch (error) { this.setData({ error: error.message }); return; }
+      finally { this.setData({ busy: false }); }
+    } else this.expenseEditor = this.ledger;
+    const source = this.expenseEditor;
+    this.pendingMemberWrite = null;
     this.newExpenseId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const id = event.currentTarget.dataset.id;
-    const expense = this.ledger.expenses.find((item) => item.id === id);
-    const participants = expense ? expense.participants.slice() : this.ledger.members.map((name, index) => index);
+    const expense = source.expenses.find((item) => item.id === id);
+    const participants = expense ? expense.participants.slice() : source.members.map((name, index) => index);
     const fields = expense && expense.paidAt === undefined ? { paymentDate: '', paymentTime: '' } : paymentFields(expense ? expense.paidAt : Date.now());
-    this.setData({ ...fields, editing: true, editId: expense ? expense.id : '', note: expense ? expense.note : '', amount: expense ? money(expense.cents) : '', payer: expense ? expense.payer : -1, participants, error: '', choices: this.ledger.members.map((name, index) => ({ name, index, checked: participants.includes(index), free: (this.ledger.freeMembers || []).includes(index) })) });
+    this.setData({ ...fields, detail: null, editorMembers: source.members, editing: true, editId: expense ? expense.id : '', note: expense ? expense.note : '', amount: expense ? money(expense.cents) : '', payer: expense ? expense.payer : -1, participants, error: '', choices: source.members.map((name, index) => ({ name, index, checked: participants.includes(index), free: (source.freeMembers || []).includes(index) })) });
   },
   onPayer(event) { this.setData({ payer: Number(event.detail.value) }); },
   onParticipants(event) {
+    const source = this.expenseEditor || this.ledger;
     const participants = event.detail.value.map(Number);
-    this.setData({ participants, choices: this.ledger.members.map((name, index) => ({ name, index, checked: participants.includes(index), free: (this.ledger.freeMembers || []).includes(index) })) });
+    this.setData({ participants, choices: source.members.map((name, index) => ({ name, index, checked: participants.includes(index), free: (source.freeMembers || []).includes(index) })) });
   },
-  onCancel() { this.setData({ editing: false, error: '' }); },
+  onCancel() { if (!this.data.busy) this.setData({ editing: false, error: '' }); },
   async onSave() {
+    if (this.data.busy) return;
+    const source = this.expenseEditor || this.ledger;
     try {
-      if (!this.data.editId && this.ledger.expenses.length >= 1000) throw new Error('单个账本最多记录 1000 笔');
+      if (!this.data.editId && (source.expenseCount || source.expenses.length) >= 1000) throw new Error('单个账本最多记录 1000 笔');
       if (this.data.payer < 0) throw new Error('请选择垫付人');
-      const previous = this.ledger.expenses.find((item) => item.id === this.data.editId);
+      const previous = source.expenses.find((item) => item.id === this.data.editId);
       const keepUnknown = previous && previous.paidAt === undefined && !this.data.paymentDate && !this.data.paymentTime;
       const payment = keepUnknown ? {} : { paidAt: parsePaymentTime(this.data.paymentDate, this.data.paymentTime) };
-      const expense = validateExpense({ ...payment, id: this.data.editId || this.newExpenseId, note: this.data.note.trim(), cents: amountToCents(this.data.amount), payer: this.data.payer, participants: this.data.participants.slice() }, this.ledger.members.length);
-      const expenses = this.data.editId ? this.ledger.expenses.map((item) => item.id === expense.id ? expense : item) : [...this.ledger.expenses, expense];
+      const expense = validateExpense({ ...payment, id: this.data.editId || this.newExpenseId, note: this.data.note.trim(), cents: amountToCents(this.data.amount), payer: this.data.payer, participants: this.data.participants.slice() }, source.members.length);
+      if (this.data.readOnly) {
+        if (!this.data.canAddExpense) return;
+        const serialized = JSON.stringify(expense);
+        if (!this.pendingMemberWrite || this.pendingMemberWrite.serialized !== serialized) this.pendingMemberWrite = { serialized, requestId: Date.now() + '-' + Math.random().toString(36).slice(2) };
+        this.setData({ busy: true, error: '' });
+        try {
+          await this.cloudRequest('saveMemberExpense', { memberBook: this.memberBook, expense, expenseId: this.data.editId, revision: source.revision, requestId: this.pendingMemberWrite.requestId });
+          this.pendingMemberWrite = null;
+          this.setData({ editing: false });
+          await this.refreshLedger();
+        } finally { this.setData({ busy: false }); }
+        return;
+      }
+      const expenses = this.data.editId ? source.expenses.map((item) => item.id === expense.id ? expense : item) : [...source.expenses, expense];
       if (await this.commit({ ...this.ledger, expenses })) this.setData({ editing: false });
-    } catch (error) { this.setData({ error: error.message }); }
+    } catch (error) { formFeedback(wx, this, { error: error.message }); }
   },
   onDelete(event) {
     if (this.data.readOnly || this.data.busy) return;
     const id = event.currentTarget.dataset.id;
     return wx.showModal({ title: '删除这笔支出', content: '删除后会重新计算分摊和转账方案。', success: async (result) => {
-      if (result.confirm) await this.commit({ ...this.ledger, expenses: this.ledger.expenses.filter((item) => item.id !== id) });
+      if (result.confirm) {
+        const saved = await this.commit({ ...this.ledger, expenses: this.ledger.expenses.filter((item) => item.id !== id) });
+        if (saved) this.onCloseDetail();
+      }
     } });
   },
   onReset() { this.onNewBook(); },

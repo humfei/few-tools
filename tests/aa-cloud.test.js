@@ -41,6 +41,234 @@ function ledger() {
   return value;
 }
 
+test('进入账本即后台准备邀请，不阻塞内容，打开弹窗复用进行中的请求', async () => {
+  let finish;
+  let requests = 0;
+  const p = page({ updateShareMenu(options) { options.success(); } }, async action => {
+    if (action === 'load') return { ledger: ledger(), revision: 1 };
+    if (action === 'bindings') return { claims: [] };
+    if (action === 'privateShare') { requests++; return new Promise(resolve => { finish = resolve; }); }
+  });
+  await p.onLoad({ id: 'prewarm-book' });
+  assert.equal(requests, 1);
+  assert.equal(p.data.ready, true);
+  assert.equal(p.data.loading, false);
+  assert.equal(p.data.busy, false);
+  assert.equal(p.data.invitationPanel, false);
+  assert.equal(p.data.sharePreparing, true);
+  await p.onMembersOpen();
+  assert.equal(requests, 1);
+  finish({ shareToken: 'token', activityId: 'activity', expiresAt: Date.now() + 3600000 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.data.shareReady, true);
+  await p.onPrepareShare();
+  assert.equal(requests, 1);
+});
+
+test('后台邀请失败不锁住记账，离开页面后不启动排队的准备任务', async () => {
+  const callbacks = [];
+  let calls = 0;
+  const p = page({ nextTick(callback) { callbacks.push(callback); }, showToast() { assert.fail('后台准备不能弹提示'); } }, async action => {
+    if (action === 'load') return { ledger: ledger(), revision: 1 };
+    if (action === 'bindings') return { claims: [] };
+    calls++;
+    throw Object.assign(new Error('请稍后重试'), { code: 'CONFLICT' });
+  });
+  await p.onLoad({ id: 'prewarm-book' });
+  callbacks.shift()();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 1);
+  assert.equal(p.data.conflict, false);
+  assert.equal(p.data.error, '');
+  assert.equal(p.data.ready, true);
+  assert.equal(p.data.sharePreparing, false);
+  p.prewarmInvitation();
+  p.onUnload();
+  callbacks.shift()();
+  assert.equal(calls, 1);
+});
+
+test('新建账本和支出校验使用自动消失的轻提示，保留草稿且不发起保存', async () => {
+  const notices = [];
+  let requests = 0;
+  const p = page({ showToast: notice => notices.push(notice), showModal() { assert.fail('校验不得使用需关闭的弹窗'); } }, async () => { requests += 1; });
+  p.setData({ familyDraft: [{ name: '', family: '猫队' }], titleInput: '周末出游', creatorIndex: -1 });
+  await p.onNewBookSubmit();
+  assert.equal(notices[0].title, '请先填写成员姓名');
+  assert.equal(notices[0].icon, 'none');
+  assert.equal(notices[0].duration, 3000);
+  assert.equal(notices[0].mask, false);
+  assert.equal(p.data.titleInput, '周末出游');
+  assert.equal(p.data.familyDraft.length, 1);
+  p.ledger = ledger();
+  p.setData({ editing: true, note: '午餐', amount: '20', payer: -1 });
+  await p.onSave();
+  assert.equal(notices[1].title, '请选择垫付人');
+  assert.equal(p.data.note, '午餐');
+  assert.equal(p.data.amount, '20');
+  assert.equal(p.data.editing, true);
+  assert.equal(requests, 0);
+});
+
+test('旧游客和已验证未绑定账号不能读取账目，绑定后开放，解除后立即收回', async () => {
+  const db = database();
+  const run = (event, user = '创建人') => createHandler(db)(event, context(user));
+  const hash = user => require('node:crypto').createHash('sha256').update(user).digest('hex');
+  const ledgerId = 'members-only-book';
+  await run({ action: 'save', ledgerId, ledger: ledger(), revision: 0, requestId: 'members-only-save' });
+  const token = (await run({ action: 'share', ledgerId, revision: 1 })).data.shareToken;
+  const memberBook = `book_${hash('创建人')}_${ledgerId}`;
+  await db.collection('aa_data').doc(memberBook).update({ data: { visitors: { [hash('旧游客')]: { id: 'old-visitor' } } } });
+  await db.collection('aa_data').doc(`invite_grant_${hash(token)}_${hash('旧游客')}`).set({ data: { ownerId: memberBook } });
+  for (const action of ['viewInvitation', 'viewShare', 'enterInvitation']) {
+    const result = await run({ action, token }, '旧游客');
+    assert.equal(result.code, 'CLAIM');
+    assert.equal(result.data, undefined);
+  }
+  for (const action of ['bindVisitor', 'removeVisitor']) assert.equal((await run({ action, ledgerId, visitorId: 'old-visitor', index: 1 })).code, 'ACTION');
+  assert.equal((await run({ action: 'bindings', ledgerId })).data.visitors, undefined);
+  assert.equal((await run({ action: 'joinOptions', token }, '旧游客')).ok, true);
+  await db.collection('aa_data').doc(`profile_${hash('旧游客')}`).set({ data: { nickname: '乙', avatarFile: 'cloud://avatar' } });
+  assert.equal((await run({ action: 'joinMember', token, index: 1, revision: 1 }, '旧游客')).ok, true);
+  assert.equal((await run({ action: 'viewInvitation', token }, '旧游客')).ok, true);
+  const claim = (await run({ action: 'bindings', ledgerId })).data.claims[0];
+  await run({ action: 'reviewClaim', ledgerId, claimId: claim.id, decision: 'revoke' });
+  assert.equal((await run({ action: 'viewShare', token }, '旧游客')).code, 'CLAIM');
+  assert.equal((await run({ action: 'viewMember', memberBook }, '旧游客')).code, 'CLAIM');
+});
+
+test('邀请成员按小组分区且保持原成员索引，个人模式只展示一份名单', () => {
+  const p = page({}, async () => {});
+  p.ledger = { ...ledger(), members: ['甲', '乙', '丙'], settlementMode: 'family', familyNames: ['猫队', '兔队', '猫队'] };
+  p.setData({ bindings: [], memberIndex: 0 });
+  p.refreshMemberBindings();
+  assert.deepEqual(p.data.invitationGroups.map(group => group.name), ['猫队', '兔队']);
+  assert.deepEqual(p.data.invitationGroups[0].members.map(member => member.index), [0, 2]);
+  assert.ok(p.data.invitationGroups[0].color);
+  p.ledger = ledger();
+  p.refreshMemberBindings();
+  assert.equal(p.data.invitationGroups.length, 1);
+  assert.equal(p.data.invitationGroups[0].grouped, false);
+  assert.equal(p.data.invitationGroups[0].members.length, 2);
+  assert.equal(p.onBindVisitor, undefined);
+  assert.equal(p.onRemoveVisitor, undefined);
+});
+
+async function collaborativeFixture(value = ledger()) {
+  const db = database();
+  const run = (event, user = '创建人') => createHandler(db)(event, context(user));
+  const hash = user => require('node:crypto').createHash('sha256').update(user).digest('hex');
+  const ledgerId = 'collaborative-book';
+  const memberBook = `book_${hash('创建人')}_${ledgerId}`;
+  await run({ action: 'save', ledgerId, ledger: value, revision: 0, requestId: 'initial-save' });
+  const claims = Object.fromEntries(value.members.map((_, index) => [hash(`成员${index}`), { status: 'confirmed', index }]));
+  await db.collection('aa_data').doc(memberBook).update({ data: { claims } });
+  return { db, run, hash, ledgerId, memberBook };
+}
+
+test('绑定成员可新增并修改自己的支出，作者不受付款人或客户端伪造影响', async () => {
+  const { db, run, hash, ledgerId, memberBook } = await collaborativeFixture();
+  const expense = { ...ledger().expenses[0], id: 'member-expense', payer: 0, creator: hash('成员0') };
+  const save = { action: 'saveMemberExpense', memberBook, expense, revision: 1, requestId: 'member-save-01' };
+  assert.equal((await run(save, '游客')).code, 'AUTH');
+  assert.equal((await run(save, '成员1')).data.revision, 2);
+  assert.equal((await run(save, '成员1')).data.revision, 2);
+  assert.equal((await run({ ...save, requestId: 'stale-request' }, '成员1')).code, 'CONFLICT');
+  const state = (await db.collection('aa_data').doc(memberBook).get()).data;
+  assert.equal(state.expenseCreators[expense.id], hash('成员1'));
+  assert.equal(state.ledger.expenses[1].creator, undefined);
+  assert.equal((await run({ action: 'list' })).data.books[0].expenses, 2);
+  const view = (await run({ action: 'viewMember', memberBook }, '成员1')).data;
+  assert.equal(view.canAddExpense, true);
+  assert.deepEqual(view.editableExpenseIds, [expense.id]);
+  assert.equal((await run({ action: 'memberExpenseEditor', memberBook, expenseId: '1' }, '成员1')).code, 'AUTH');
+  const edit = { ...save, expenseId: expense.id, expense: { ...expense, cents: 20000 }, revision: 2, requestId: 'member-edit-01' };
+  assert.equal((await run(edit, '成员0')).code, 'AUTH');
+  assert.equal((await run(edit, '成员1')).data.revision, 3);
+  const current = (await run({ action: 'load', ledgerId })).data;
+  assert.equal((await run({ action: 'save', ledgerId, ledger: current.ledger, revision: 3, requestId: 'owner-update' })).ok, true);
+  assert.equal((await db.collection('aa_data').doc(memberBook).get()).data.expenseCreators[expense.id], hash('成员1'));
+  assert.equal((await run({ ...save, revision: 4, expense: { ...expense, id: 'invalid', cents: -1 }, requestId: 'invalid-request' }, '成员1')).code, 'INVALID');
+  await db.collection('aa_data').doc(memberBook).update({ data: { claims: {} } });
+  assert.equal((await run({ ...edit, revision: 4 }, '成员1')).code, 'AUTH');
+  assert.equal((await run({ action: 'memberExpenseEditor', memberBook }, '成员1')).code, 'AUTH');
+});
+
+test('转账双方可更新状态，无关成员和同组非负责人不能修改', async () => {
+  for (const grouped of [false, true]) {
+    const value = { ...ledger(), members: ['甲', '乙', '丙'], ...(grouped ? { settlementMode: 'family', familyNames: ['猫队', '兔队', '猫队'], familyRepresentatives: [0, 1] } : {}) };
+    const { run, ledgerId, memberBook } = await collaborativeFixture(value);
+    const initial = (await run({ action: 'load', ledgerId })).data.transferStatus;
+    const mark = { action: 'setMemberTransferStatus', memberBook, key: initial.key, version: initial.version, index: 0, paid: true };
+    assert.equal((await run(mark, '游客')).code, 'AUTH');
+    assert.equal((await run(mark, '成员2')).code, 'AUTH');
+    const sender = (await run({ action: 'viewMember', memberBook }, '成员1')).data;
+    assert.deepEqual(sender.transferStatus.editable, [true]);
+    const paid = await run(mark, '成员1');
+    assert.deepEqual(paid.data.paid, [true]);
+    assert.equal((await run(mark, '成员0')).code, 'CONFLICT');
+    assert.deepEqual((await run({ ...mark, version: paid.data.version, paid: false }, '成员0')).data.paid, [false]);
+  }
+});
+
+test('受邀成员只读隐私副本，不能记账、编辑旧支出或修改转账状态', async () => {
+  const value = { ...ledger(), members: ['长辈', '甲', '乙'], freeMembers: [0], expenses: [{ ...ledger().expenses[0], participants: [0, 1, 2] }] };
+  const { db, run, hash, memberBook } = await collaborativeFixture(value);
+  await db.collection('aa_data').doc(memberBook).update({ data: { expenseCreators: { '1': hash('成员0') } } });
+  const view = (await run({ action: 'viewMember', memberBook }, '成员0')).data;
+  assert.equal(JSON.stringify(view).includes('长辈'), false);
+  assert.equal(view.canAddExpense, false);
+  assert.deepEqual(view.editableExpenseIds, []);
+  assert.equal(view.identity.readOnly, true);
+  assert.equal(view.transferStatus.editable.some(Boolean), false);
+  for (const action of ['memberExpenseEditor', 'saveMemberExpense']) {
+    assert.equal((await run({ action, memberBook, expenseId: '1', revision: 1, requestId: 'elder-expense', expense: value.expenses[0] }, '成员0')).code, 'AUTH');
+  }
+  assert.equal((await run({ action: 'setMemberTransferStatus', memberBook, index: 0, paid: true, key: view.transferStatus.key, version: view.transferStatus.version }, '成员0')).code, 'AUTH');
+  for (const action of ['renameSelf', 'renameGroup', 'updateMemberInfo']) assert.equal((await run({ action, memberBook, name: '新名称' }, '成员0')).code, 'AUTH');
+  assert.equal((await db.collection('aa_data').doc(memberBook).get()).data.revision, 1);
+});
+
+test('成员支出表单读取真实成员索引，保存后局部更新参与账本', async () => {
+  const calls = [];
+  const p = page({}, async (action, data) => {
+    calls.push({ action, data });
+    if (action === 'memberExpenseEditor') return { revision: 7, members: ['甲', '乙', '同行3'], expenses: [], freeMembers: [], expenseCount: 0 };
+    if (action === 'saveMemberExpense') return { revision: 8 };
+  });
+  p.memberBook = 'book-target';
+  p.ledger = ledger();
+  p.setData({ readOnly: true, canAddExpense: true });
+  let reloaded;
+  p.refreshLedger = async () => { reloaded = true; };
+  await p.onAdd({ currentTarget: { dataset: {} } });
+  assert.equal(p.data.editorMembers.length, 3);
+  p.setData({ note: '门票', amount: '30', payer: 2 });
+  await p.onSave();
+  assert.equal(calls[1].action, 'saveMemberExpense');
+  assert.equal(calls[1].data.expense.payer, 2);
+  assert.equal(calls[1].data.revision, 7);
+  assert.equal(reloaded, true);
+  assert.equal(p.data.editing, false);
+});
+
+test('成员转账按钮使用云端映射索引，成功后立即更新状态', async () => {
+  let modal;
+  let sent;
+  const p = page({ showModal(value) { modal = value; } }, async (action, data) => {
+    sent = { action, data };
+    return { key: 'plan', version: 3, indices: [2], editable: [true], paid: [true] };
+  });
+  p.memberBook = 'member-book';
+  p.setData({ readOnly: true, transfers: [{ from: '甲', to: '乙', amount: '20.00', canEdit: true, paid: false }], transferStatus: { key: 'plan', version: 2, indices: [2] } });
+  p.onTransferStatus({ currentTarget: { dataset: { index: 0 } } });
+  await modal.success({ confirm: true });
+  assert.equal(sent.action, 'setMemberTransferStatus');
+  assert.equal(sent.data.index, 2);
+  assert.equal(sent.data.memberBook, 'member-book');
+  assert.equal(p.data.transfers[0].paid, true);
+});
+
 test('转账状态仅创建者可写，成员可读，旧方案和过期状态不能覆盖', async () => {
   const handle = createHandler(database());
   const run = (event, user = '创建人') => handle(event, context(user));
@@ -54,7 +282,7 @@ test('转账状态仅创建者可写，成员可读，旧方案和过期状态�
   const marked = await run(mark);
   assert.deepEqual(marked.data.paid, [true]);
   assert.equal((await run(mark)).code, 'CONFLICT');
-  assert.deepEqual((await run({ action: 'viewShare', token }, '访客')).data.transferStatus.paid, [true]);
+  assert.deepEqual((await run({ action: 'viewShare', token })).data.transferStatus.paid, [true]);
   await run({ action: 'save', ledgerId, ledger: { ...ledger(), title: '新标题' }, revision: 1, requestId: 'transfer-save-02' });
   assert.deepEqual((await run({ action: 'load', ledgerId })).data.transferStatus.paid, [true]);
   const unmarked = await run({ ...mark, version: marked.data.version, paid: false });
@@ -143,12 +371,12 @@ test('无头像拒绝绑定，设置头像后直接绑定，保留账本名并�
   assert.equal(view.hideInvited, true);
   assert.equal(view.memberIndex, null);
   assert.ok(!view.ledger.members.includes('丙'));
-  await run({ action: 'revoke', ledgerId, revision: 1 });
-  assert.equal((await run(join, '新账号')).code, 'SHARE');
+  assert.equal((await run({ action: 'revoke', ledgerId, revision: 1 })).code, 'ACTION');
+  assert.equal((await run({ action: 'joinOptions', token }, '新账号')).ok, true);
   assert.equal((await run({ action: 'viewMember', memberBook: joined.data.memberBook }, '乙账号')).ok, true);
 });
 
-test('私密邀请云端阻止绕过与跨账本凭证，更新保留链接，停止后所有旧凭证失效', async () => {
+test('私密邀请云端阻止绕过与跨账本凭证，更新保留链接，仅删除后旧凭证失效', async () => {
   let sequence = 0;
   const handle = createHandler(database(), undefined, { create: async () => ({ activityId: `activity-${++sequence}` }), verify: async proof => proof.activity });
   const run = (event, user = '创建人') => handle(event, context(user));
@@ -169,12 +397,12 @@ test('私密邀请云端阻止绕过与跨账本凭证，更新保留链接，�
   assert.equal(second.shareToken, token);
   assert.notEqual(second.activityId, first.activityId);
   assert.equal((await run({ action: 'authorizeInvitation', token, proof: { activity: first.activityId } }, '旧卡片接收者')).ok, true);
-  assert.ok(!(await run({ action: 'viewShare', token }, '访客')).data.ledger.members.includes('乙'));
-  await run({ action: 'revoke', ledgerId, revision: 2 });
-  assert.equal((await run({ action: 'viewShare', token }, '访客')).code, 'SHARE');
+  assert.equal((await run({ action: 'viewShare', token }, '访客')).code, 'CLAIM');
+  assert.equal((await run({ action: 'revoke', ledgerId, revision: 2 })).code, 'ACTION');
+  assert.equal((await run({ action: 'viewShare', token }, '访客')).code, 'CLAIM');
   const third = (await run({ action: 'privateShare', ledgerId, revision: 2 })).data;
-  assert.notEqual(third.shareToken, token);
-  assert.equal((await run({ action: 'authorizeInvitation', token: third.shareToken, proof: { activity: first.activityId } }, '访客')).code, 'PRIVATE');
+  assert.equal(third.shareToken, token);
+  assert.equal((await run({ action: 'authorizeInvitation', token: third.shareToken, proof: { activity: first.activityId } }, '访客')).ok, true);
   await run({ action: 'delete', ledgerId, revision: 2, requestId: 'private-delete-01' });
   assert.equal((await run({ action: 'authorizeInvitation', token: third.shareToken }, '访客')).code, 'SHARE');
 });
@@ -222,27 +450,27 @@ test('云端按可信身份隔离账本，保存幂等，版本冲突不覆盖',
   assert.equal((await handle({ action: 'load' }, context('甲'))).data.ledger.expenses[0].cents, 10000);
 });
 
-test('分享快照保持固定，普通更新和再次邀请沿用链接，撤销后旧链接失效', async () => {
+test('分享快照保持固定，普通更新和再次邀请沿用链接，删除后旧链接失效', async () => {
   const handle = createHandler(database());
   await handle({ action: 'save', ledger: ledger(), revision: 0, requestId: 'save-0001' }, context('甲'));
   const token = (await handle({ action: 'share', revision: 1 }, context('甲'))).data.shareToken;
   assert.match(token, /^[a-f0-9]{48}$/);
   assert.equal((await handle({ action: 'share', revision: 1 }, context('甲'))).data.shareToken, token);
-  const snapshot = await handle({ action: 'viewShare', token }, context('乙'));
+  const snapshot = await handle({ action: 'viewShare', token }, context('甲'));
   assert.equal(snapshot.data.ledger.title, '出游');
   assert.equal(snapshot.data.ownerId, undefined);
   await handle({ action: 'save', ledger: { ...ledger(), title: '改名' }, revision: 1, requestId: 'save-0002' }, context('甲'));
-  assert.equal((await handle({ action: 'viewShare', token }, context('乙'))).data.ledger.title, '出游');
+  assert.equal((await handle({ action: 'viewShare', token }, context('甲'))).data.ledger.title, '出游');
   // 他人传入分享 token 也只能保存到自己的账本。
   await handle({ action: 'save', token, ledger: ledger(), revision: 0, requestId: 'save-0003' }, context('乙'));
   assert.equal((await handle({ action: 'load' }, context('甲'))).data.ledger.title, '改名');
   const newToken = (await handle({ action: 'share', revision: 2 }, context('甲'))).data.shareToken;
   assert.equal(newToken, token);
-  assert.equal((await handle({ action: 'viewShare', token }, context('乙'))).ok, true);
-  await handle({ action: 'revoke', revision: 2 }, context('甲'));
-  assert.equal((await handle({ action: 'viewShare', token: newToken }, context('乙'))).code, 'SHARE');
+  assert.equal((await handle({ action: 'viewShare', token }, context('甲'))).ok, true);
+  assert.equal((await handle({ action: 'revoke', revision: 2 }, context('甲'))).code, 'ACTION');
+  assert.equal((await handle({ action: 'viewShare', token: newToken }, context('甲'))).ok, true);
   const thirdToken = (await handle({ action: 'share', revision: 2 }, context('甲'))).data.shareToken;
-  assert.notEqual(thirdToken, token);
+  assert.equal(thirdToken, token);
   await handle({ action: 'save', ledger: null, revision: 2, requestId: 'reset-0001' }, context('甲'));
   assert.equal((await handle({ action: 'viewShare', token: thirdToken }, context('乙'))).code, 'SHARE');
   assert.equal((await handle({ action: 'load' }, context('甲'))).data.revision, 3);
@@ -331,7 +559,7 @@ test('个人资料按可信账号保存，头像仅接受图片且不会修改�
   await run({ action: 'save', ledgerId: 'profile-book', ledger: ledger(), revision: 0, requestId: 'profile-save-01', requireIdentity: true, creatorIndex: 0 });
   assert.equal((await run({ action: 'load', ledgerId: 'profile-book' })).data.avatars[0], saved.data.avatar);
   const token = (await run({ action: 'share', ledgerId: 'profile-book', revision: 1 })).data.shareToken;
-  assert.deepEqual((await run({ action: 'viewShare', token }, '访客')).data.avatars, {});
+  assert.equal((await run({ action: 'viewShare', token }, '访客')).code, 'CLAIM');
 });
 
 test('未绑定及旧待确认成员直接选择自己，已绑定只编辑自己的信息', async () => {
@@ -391,7 +619,7 @@ test('打开账本仅清理旧本地键，不迁移也不影响云端记录', as
     });
     await p.onLoad(options);
     assert.deepEqual(removed, ['few-tools:aa-ledger:v1']);
-    assert.ok(calls.every(action => ['list', 'load', 'viewShare', 'bindings'].includes(action)));
+    assert.ok(calls.every(action => ['list', 'load', 'joinOptions', 'viewShare', 'bindings', 'privateShare'].includes(action)));
     assert.equal(p.onMigrate, undefined);
     assert.equal(p.onImportBackup, undefined);
     assert.equal(p.data.blocked, false);
@@ -401,12 +629,14 @@ test('打开账本仅清理旧本地键，不迁移也不影响云端记录', as
 test('分享页不读取本地也不写云端，无效链接不回退到自己的账本', async () => {
   const token = 'a'.repeat(48);
   const p = page({ getStorageSync() { assert.fail('不得读取本地'); } }, async (action) => {
+    if (action === 'joinOptions') return { bound: true };
     assert.equal(action, 'viewShare');
     return { ledger: ledger(), createdAt: Date.now() };
   });
   p.setData({ settlementPage: true });
   await p.onLoad({ share: token });
   assert.equal(p.data.readOnly, true);
+  assert.equal(p.data.ready, true);
   assert.equal(p.data.tab, 'settlement');
   assert.equal(await p.commit(ledger()), false);
   p.onConfigure(); p.onAdd({}); p.onReset(); p.onDelete({});
@@ -464,14 +694,14 @@ test('多账本独立保存、列表兼容旧账本和旧分享，同名账本�
   assert.deepEqual(new Set(books.map((item) => item.id)), new Set(['legacy', 'trip-0001', 'trip-0002']));
   assert.equal(books[0].total, 10000);
   assert.equal(books[0].ledger, undefined);
-  assert.equal((await run({ action: 'viewShare', token: oldToken }, '乙')).data.ledger.title, '出游');
+  assert.equal((await run({ action: 'viewShare', token: oldToken })).data.ledger.title, '出游');
   assert.equal((await run({ action: 'list', ownerId: '甲' }, '乙')).data.books.length, 0);
   assert.equal((await run({ action: 'load', ledgerId: 'trip-0001' }, '乙')).code, 'NOT_FOUND');
   const first = (await run({ action: 'share', ledgerId: 'trip-0001', revision: 1 })).data.shareToken;
   const second = (await run({ action: 'share', ledgerId: 'trip-0002', revision: 1 })).data.shareToken;
-  await run({ action: 'revoke', ledgerId: 'trip-0001', revision: 1 });
-  assert.equal((await run({ action: 'viewShare', token: first }, '乙')).code, 'SHARE');
-  assert.equal((await run({ action: 'viewShare', token: second }, '乙')).ok, true);
+  assert.equal((await run({ action: 'revoke', ledgerId: 'trip-0001', revision: 1 })).code, 'ACTION');
+  assert.equal((await run({ action: 'viewShare', token: first })).ok, true);
+  assert.equal((await run({ action: 'viewShare', token: second })).ok, true);
   const update = { action: 'save', ledgerId: 'trip-0002', revision: 1, requestId: 'update-0001', ledger: { ...ledger(), title: '第二次旅行' } };
   assert.equal((await run(update)).data.revision, 2);
   assert.equal((await run(update)).data.revision, 2);
@@ -572,7 +802,7 @@ test('家庭负责人保存到云端和分享，拒绝重复家庭或越界负�
   const event = { action: 'save', ledgerId: 'family-0001', revision: 0, requestId: 'family-0001', ledger: value };
   assert.deepEqual((await handle(event, context('甲'))).data.ledger.familyRepresentatives, [0, 1]);
   const token = (await handle({ action: 'share', ledgerId: 'family-0001', revision: 1 }, context('甲'))).data.shareToken;
-  assert.deepEqual((await handle({ action: 'viewShare', token }, context('乙'))).data.ledger.familyRepresentatives, [0, 1]);
+  assert.deepEqual((await handle({ action: 'viewShare', token }, context('甲'))).data.ledger.familyRepresentatives, [0, 1]);
   for (const indices of [[0, 0], [0, 2], [1]]) {
     assert.equal((await handle({ ...event, revision: 1, requestId: 'invalid-0001', ledger: { ...value, familyRepresentatives: indices } }, context('甲'))).code, 'INVALID');
   }
@@ -612,12 +842,12 @@ test('认领使用可信账号且须创建人确认，受邀身份隐藏，其�
   const view = (user) => run({ action: 'viewShare', token }, user);
   assert.equal((await view('创建人')).data.identity.status, 'owner');
   assert.equal((await view('创建人')).data.hideInvited, false);
-  assert.ok(!JSON.stringify((await view('访客')).data.ledger).includes('爷爷'));
+  assert.equal((await view('访客')).code, 'CLAIM');
   assert.equal((await run({ action: 'claimOptions', token }, '长辈账号')).data.members[2].name, '爷爷');
   const pending = await run({ action: 'requestClaim', token, index: 2, OPENID: '创建人' }, '长辈账号');
   assert.match(pending.data.code, /^\d{4}$/);
   assert.equal((await run({ action: 'requestClaim', token, index: 2 }, '长辈账号')).data.code, pending.data.code);
-  assert.equal((await view('长辈账号')).data.identity.status, 'pending');
+  assert.equal((await view('长辈账号')).code, 'CLAIM');
   let claims = (await run({ action: 'bindings', ledgerId: 'claim-book' })).data.claims;
   const invitedId = claims[0].id;
   assert.equal((await run({ action: 'reviewClaim', ledgerId: 'claim-book', claimId: invitedId, decision: 'confirm' }, '访客')).code, 'NOT_FOUND');
@@ -636,8 +866,8 @@ test('认领使用可信账号且须创建人确认，受邀身份隐藏，其�
   const duplicate = claims.find((item) => item.status === 'pending').id;
   assert.equal((await run({ action: 'reviewClaim', ledgerId: 'claim-book', claimId: duplicate, decision: 'confirm' })).code, 'CLAIM');
   await run({ action: 'reviewClaim', ledgerId: 'claim-book', claimId: normalId, decision: 'revoke' });
-  assert.equal((await view('普通成员')).data.hideInvited, true);
-  await run({ action: 'revoke', ledgerId: 'claim-book', revision: 1 });
+  assert.equal((await view('普通成员')).code, 'CLAIM');
+  await run({ action: 'delete', ledgerId: 'claim-book', revision: 1, requestId: 'delete-claim-book' });
   assert.equal((await run({ action: 'requestClaim', token, index: 1 }, '访客')).code, 'SHARE');
 });
 
@@ -684,24 +914,24 @@ test('已绑定账本进入成员列表，读取实时内容并保护受邀身�
   const memberBook = books[0].id;
   assert.equal((await run({ action: 'viewMember', memberBook }, '外人')).code, 'CLAIM');
   assert.equal((await run({ action: 'delete', ledgerId: memberBook, revision: 1, requestId: 'delete-joined-01' }, '长辈')).ok, false);
-  await run({ action: 'revoke', ledgerId, revision: 1 });
+  assert.equal((await run({ action: 'revoke', ledgerId, revision: 1 })).code, 'ACTION');
   await run({ action: 'save', ledgerId, revision: 1, requestId: 'joined-save-02', ledger: { ...source, title: '最新旅行' } });
   const view = (await run({ action: 'viewMember', memberBook }, '长辈')).data;
   assert.equal(view.ledger.title, '最新旅行');
   assert.equal(view.hideInvited, true);
   assert.equal(view.memberIndex, null);
   assert.ok(!JSON.stringify(view.ledger).includes('爷爷'));
-  assert.equal(view.identity.name, '爷爷');
-  assert.equal((await run({ action: 'renameSelf', memberBook, name: '老李' }, '长辈')).ok, true);
-  assert.equal((await run({ action: 'load', ledgerId })).data.ledger.members[2], '老李');
+  assert.equal(view.identity.name, '');
+  assert.equal((await run({ action: 'renameSelf', memberBook, name: '老李' }, '长辈')).code, 'AUTH');
+  assert.equal((await run({ action: 'load', ledgerId })).data.ledger.members[2], '爷爷');
   await run({ action: 'reviewClaim', ledgerId, claimId: claim.id, decision: 'revoke' });
   assert.equal((await run({ action: 'list' }, '长辈')).data.books.length, 0);
   assert.equal((await run({ action: 'viewMember', memberBook }, '长辈')).code, 'CLAIM');
-  const nextToken = (await run({ action: 'share', ledgerId, revision: 3 })).data.shareToken;
+  const nextToken = (await run({ action: 'share', ledgerId, revision: 2 })).data.shareToken;
   await run({ action: 'requestClaim', token: nextToken, index: 2 }, '长辈');
   const nextClaim = (await run({ action: 'bindings', ledgerId })).data.claims[0];
   await run({ action: 'reviewClaim', ledgerId, claimId: nextClaim.id, decision: 'confirm' });
-  await run({ action: 'delete', ledgerId, revision: 3, requestId: 'joined-delete-01' });
+  await run({ action: 'delete', ledgerId, revision: 2, requestId: 'joined-delete-01' });
   assert.equal((await run({ action: 'list' }, '长辈')).data.books.length, 0);
   assert.equal((await run({ action: 'viewMember', memberBook }, '长辈')).ok, false);
 });
@@ -750,7 +980,7 @@ test('受邀名单改变保留链接并更新隐私快照，绑定仍可查看',
 test('未编辑刷新直接加载，编辑时确认取消保留内容，重新加载关闭旧明细', async () => {
   let modal;
   let loads = 0;
-  const p = page({ showModal: value => { modal = value; } }, async (action) => { if (action === 'bindings') return { claims: [] }; loads += 1; return { ledger: ledger(), revision: 1 }; });
+  const p = page({ showModal: value => { modal = value; } }, async (action) => { if (action === 'bindings') return { claims: [] }; if (action === 'load') loads += 1; return { ledger: ledger(), revision: 1 }; });
   p.options = { id: 'legacy' };
   await p.onReloadCloud();
   assert.equal(loads, 1);
@@ -781,7 +1011,7 @@ test('负责人仅可改本组名称，解除一位成员不影响另一位，�
   const memberBook = (await run({ action: 'list' }, '甲账号')).data.books[0].id;
   assert.equal((await run({ action: 'viewMember', memberBook }, '甲账号')).data.identity.canRenameGroup, true);
   assert.equal((await run({ action: 'viewMember', memberBook, memberIndex: 2 }, '甲账号')).data.memberIndex, 0);
-  assert.equal((await run({ action: 'viewShare', token }, '陌生人')).data.memberIndex, null);
+  assert.equal((await run({ action: 'viewShare', token }, '陌生人')).code, 'CLAIM');
   assert.equal((await run({ action: 'renameGroup', memberBook, name: '新组' }, '乙账号')).code, 'CLAIM');
   assert.equal((await run({ action: 'renameGroup', memberBook, name: '晴川组' }, '甲账号')).code, 'INVALID');
   assert.equal((await run({ action: 'renameGroup', memberBook, name: '去吹风', index: 2 }, '甲账号')).ok, true);
@@ -859,7 +1089,7 @@ test('标签切换不跳转或重新加载，刷新保留结算标签和编辑�
   let loads = 0;
   let url;
   let title;
-  const p = page({ stopPullDownRefresh() { stopped += 1; }, showToast() {}, setNavigationBarTitle(value) { title = value.title; }, navigateTo(value) { url = value.url; } }, async (action) => { if (action === 'bindings') return { claims: [] }; loads += 1; return { ledger: ledger(), revision: 1 }; });
+  const p = page({ stopPullDownRefresh() { stopped += 1; }, showToast() {}, setNavigationBarTitle(value) { title = value.title; }, navigateTo(value) { url = value.url; } }, async (action) => { if (action === 'bindings') return { claims: [] }; if (action === 'load') loads += 1; return { ledger: ledger(), revision: 1 }; });
   await p.onLoad({ id: 'trip-0001' });
   assert.equal(title, '账本明细');
   p.onTab({ currentTarget: { dataset: { tab: 'settlement' } } });
@@ -880,54 +1110,6 @@ test('标签切换不跳转或重新加载，刷新保留结算标签和编辑�
   assert.equal(p.data.tab, 'expenses');
 });
 
-test('邀请先完善资料，游客仅供本账本记账人绑定，绑定更新昵称头像且不改变费用', async () => {
-  const cloud = {
-    async uploadFile({ cloudPath }) { return { fileID: 'cloud://test/' + cloudPath }; },
-    async getTempFileURL({ fileList }) { return { fileList: fileList.map(fileID => ({ fileID, tempFileURL: 'https://avatar.test/' + encodeURIComponent(fileID) })) }; },
-  };
-  const handle = createHandler(database(), cloud);
-  const run = (event, user = '创建人') => handle(event, context(user));
-  const ledgerId = 'visitor-book';
-  await run({ action: 'save', ledgerId, ledger: ledger(), revision: 0, requestId: 'visitor-save-01', creatorIndex: 0, requireIdentity: true });
-  const token = (await run({ action: 'share', ledgerId, revision: 1 })).data.shareToken;
-  assert.equal((await run({ action: 'enterInvitation', token }, '游客')).code, 'PROFILE');
-  const avatarData = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]).toString('base64');
-  await run({ action: 'saveProfile', nickname: '甲', avatarData }, '游客');
-  const view = await run({ action: 'enterInvitation', token }, '游客');
-  assert.equal(view.data.identity.status, 'unclaimed');
-  assert.equal(view.data.memberIndex, null);
-  assert.deepEqual(view.data.avatars, {});
-  await run({ action: 'enterInvitation', token }, '游客');
-  const bindings = (await run({ action: 'bindings', ledgerId })).data;
-  assert.equal(bindings.visitors.length, 1);
-  const visitorId = bindings.visitors[0].id;
-  assert.equal(bindings.visitors[0].nickname, '甲');
-  assert.equal(bindings.visitors[0].user, undefined);
-  assert.equal((await run({ action: 'bindVisitor', ledgerId, visitorId, index: 1 }, '别人')).code, 'NOT_FOUND');
-  assert.equal((await run({ action: 'bindVisitor', ledgerId, visitorId, index: 0 })).code, 'CLAIM');
-  assert.equal((await run({ action: 'bindVisitor', ledgerId, visitorId: '伪造', index: 1 })).code, 'CLAIM');
-  assert.equal((await run({ action: 'bindVisitor', ledgerId, visitorId, index: 1 })).ok, true);
-  const current = (await run({ action: 'load', ledgerId })).data;
-  assert.deepEqual(current.ledger.members, ['甲', '甲2']);
-  assert.equal((await run({ action: 'share', ledgerId, revision: current.revision })).data.shareToken, token);
-  assert.equal((await run({ action: 'claimOptions', token }, '下一位游客')).ok, true);
-  assert.equal((await run({ action: 'enterInvitation', token }, '游客')).ok, true);
-  assert.deepEqual(current.ledger.expenses, ledger().expenses);
-  assert.equal(current.revision, 2);
-  assert.ok(current.avatars[1]);
-  assert.equal((await run({ action: 'bindVisitor', ledgerId, visitorId, index: 1 })).code, 'CLAIM');
-  assert.equal((await run({ action: 'bindings', ledgerId })).data.visitors.length, 0);
-  assert.equal((await run({ action: 'list' }, '游客')).data.books.length, 1);
-  const claim = (await run({ action: 'bindings', ledgerId })).data.claims[0];
-  await run({ action: 'reviewClaim', ledgerId, claimId: claim.id, decision: 'revoke' });
-  assert.equal((await run({ action: 'list' }, '游客')).data.books.length, 0);
-  await run({ action: 'requestClaim', token, index: 1 }, '游客');
-  const pending = (await run({ action: 'bindings', ledgerId })).data.claims[0];
-  assert.equal(pending.nickname, '甲');
-  assert.equal((await run({ action: 'reviewClaim', ledgerId, claimId: pending.id, decision: 'confirm' })).ok, true);
-  await run({ action: 'revoke', ledgerId, revision: 3 });
-  assert.equal((await run({ action: 'enterInvitation', token }, '游客')).code, 'SHARE');
-});
 
 test('首次邀请不请求个人资料，已有绑定直接进入账本', async () => {
   const calls = [];
@@ -1211,13 +1393,11 @@ test('列表成员管理独立编辑，保存后返回且不打开邀请弹窗',
   assert.equal(back, 1);
 });
 
-test('待处理申请提示只统计待确认，邀请弹窗关闭保留统计卡片状态', async () => {
+test('邀请弹窗关闭保留统计卡片状态', async () => {
   const p = page({}, async (action) => action === 'bindings' ? { claims: [{ id: 'pending', name: '甲', status: 'pending' }, { id: 'confirmed', name: '乙', status: 'confirmed' }] } : { shareToken: 'token' });
   p.ledger = createLedger('出游', ['甲', '乙']);
   p.ledgerId = 'trip';
   p.setData({ ready: true, cloudReady: true });
-  await p.refreshPendingClaims();
-  assert.equal(p.data.pendingClaims, 1);
   await p.onMembersOpen();
   assert.equal(p.data.invitationPanel, true);
   assert.equal(p.data.configuring, false);
@@ -1246,40 +1426,6 @@ test('绑定确认码为四位数字，同账本待处理申请不重码且重�
 });
 
 
-test('移除游客仅创建人可用，取消申请并阻止旧邀请重新加入，不改变账目', async () => {
-  const cloud = { async uploadFile() { return { fileID: 'cloud://test/avatar' }; }, async getTempFileURL({ fileList }) { return { fileList: fileList.map(fileID => ({ fileID, tempFileURL: 'https://avatar.test/image' })) }; } };
-  const handle = createHandler(database(), cloud);
-  const run = (event, user = '创建人') => handle(event, context(user));
-  const ledgerId = 'remove-visitor';
-  await run({ action: 'save', ledgerId, ledger: ledger(), revision: 0, requestId: 'remove-visitor-save', creatorIndex: 0, requireIdentity: true });
-  const token = (await run({ action: 'share', ledgerId, revision: 1 })).data.shareToken;
-  const avatarData = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]).toString('base64');
-  for (const user of ['游客', '成员']) {
-    await run({ action: 'saveProfile', nickname: user, avatarData }, user);
-    await run({ action: 'enterInvitation', token }, user);
-  }
-  await run({ action: 'requestClaim', token, index: 1 }, '游客');
-  const before = (await run({ action: 'bindings', ledgerId })).data;
-  let visitorId = before.visitors.find(item => item.nickname === '游客').id;
-  assert.equal((await run({ action: 'removeVisitor', ledgerId, visitorId }, '别人')).code, 'NOT_FOUND');
-  const allowedRemoval = await run({ action: 'removeVisitor', ledgerId, visitorId });
-  assert.equal(allowedRemoval.ok, true);
-  assert.equal(allowedRemoval.data.claims.length, 0);
-  assert.equal((await run({ action: 'enterInvitation', token }, '游客')).ok, true);
-  visitorId = (await run({ action: 'bindings', ledgerId })).data.visitors.find(item => item.nickname === '游客').id;
-  await run({ action: 'requestClaim', token, index: 1 }, '游客');
-  const removed = await run({ action: 'removeVisitor', ledgerId, visitorId, preventRejoin: true });
-  assert.equal(removed.ok, true);
-  assert.equal(removed.data.claims.length, 0);
-  assert.equal(removed.data.visitors.length, 1);
-  assert.equal((await run({ action: 'removeVisitor', ledgerId, visitorId })).ok, true);
-  for (const action of ['enterInvitation', 'viewShare', 'claimOptions', 'requestClaim']) assert.equal((await run({ action, token, index: 1 }, '游客')).code, 'CLAIM');
-  const memberId = removed.data.visitors[0].id;
-  assert.equal((await run({ action: 'bindVisitor', ledgerId, visitorId: memberId, index: 1 })).ok, true);
-  assert.equal((await run({ action: 'removeVisitor', ledgerId, visitorId: memberId })).code, 'CLAIM');
-  assert.deepEqual((await run({ action: 'load', ledgerId })).data.ledger.expenses, ledger().expenses);
-});
-
 
 test('失效邀请先校验链接，不要求填写资料，网络失败不误判失效', async () => {
   const calls = [];
@@ -1296,25 +1442,6 @@ test('失效邀请先校验链接，不要求填写资料，网络失败不误�
   assert.equal(p.data.blocked, true);
 });
 
-
-test('移除游客默认允许再次加入，取消不发送请求，重新打开重置选择', async () => {
-  const calls = [];
-  const p = page({}, async (action, payload) => { calls.push({ action, payload }); return { claims: [], visitors: [] }; });
-  p.ledger = createLedger('出游', ['甲', '乙']);
-  p.ledgerId = 'trip';
-  p.setData({ visitors: [{ id: 'guest', nickname: '游客' }] });
-  const event = { currentTarget: { dataset: { id: 'guest' } } };
-  p.onRemoveVisitor(event);
-  assert.equal(p.data.preventVisitorRejoin, false);
-  p.onVisitorRejoinOption({ detail: { value: ['block'] } });
-  p.onRemoveVisitorClose();
-  assert.equal(calls.length, 0);
-  p.onRemoveVisitor(event);
-  assert.equal(p.data.preventVisitorRejoin, false);
-  await p.onRemoveVisitorConfirm();
-  assert.equal(calls[0].payload.preventRejoin, false);
-  assert.equal(p.data.removingVisitor, null);
-});
 
 
 test('加入过程中禁止重复提交，失败保留选择并可重试', async () => {
@@ -1403,7 +1530,7 @@ test('信息弹窗直接编辑，失败保留输入，普通成员不提交组�
 });
 
 
-test('邀请与成员并行加载，重复打开复用凭证封面，改标题只更新封面，停止与超时重新准备', async () => {
+test('邀请与成员并行加载，重复打开复用凭证封面，改标题只更新封面，缓存超时重新准备', async () => {
   const calls = [];
   let finishBindings;
   let covers = 0;
@@ -1411,7 +1538,6 @@ test('邀请与成员并行加载，重复打开复用凭证封面，改标题�
   const p = page({ updateShareMenu(o) { configured += 1; o.success(); } }, async action => {
     calls.push(action);
     if (action === 'bindings') return new Promise(resolve => { finishBindings = resolve; });
-    if (action === 'revoke') return {};
     return { activityId: 'activity', shareToken: 'token', expiresAt: Date.now() + 3600000 };
   });
   p.ledgerId = 'trip';
@@ -1442,11 +1568,9 @@ test('邀请与成员并行加载，重复打开复用凭证封面，改标题�
   await p.onPrepareShare();
   assert.equal(configured, 2);
   assert.equal(covers, 2);
-  await p.onRevokeShare();
-  assert.equal(p.data.shareReady, false);
-  assert.equal(p.invitationCache, null);
+  assert.equal(p.onRevokeShare, undefined);
   await p.onPrepareShare();
-  assert.equal(configured, 3);
+  assert.equal(configured, 2);
 });
 
 test('私密配置失败不缓存，重试可恢复，迟到结果不能覆盖重新加载的账本', async () => {
@@ -1645,7 +1769,40 @@ test('本人重置仅云端成功后清空本地缓存，失败保留缓存且�
   }
 });
 
-test('私密活动云端复用、到期轮换保留旧卡片验证、停止后不能复活', async () => {
+test('私密邀请过期后已验证账号和绑定成员继续访问，新账号拒绝，删除后全部失效', async () => {
+  const db = database();
+  let verifications = 0;
+  const hash = value => require('node:crypto').createHash('sha256').update(value).digest('hex');
+  const handle = createHandler(db, undefined, {
+    async create() { return { activityId: 'long-lived-activity', expiresAt: Date.now() + 3600000, verifyUntil: Date.now() + 120 * 86400000 }; },
+    async verify() { verifications += 1; return 'long-lived-activity'; },
+  });
+  const run = (event, user = '创建人') => handle(event, context(user));
+  const ledgerId = 'long-lived-book';
+  await run({ action: 'save', ledgerId, ledger: ledger(), revision: 0, requestId: 'long-lived-save' });
+  const { shareToken: token } = (await run({ action: 'privateShare', ledgerId, revision: 1 })).data;
+  assert.equal((await run({ action: 'authorizeInvitation', token, proof: {} }, '已验证游客')).ok, true);
+  const memberBook = `book_${hash('创建人')}_${ledgerId}`;
+  await db.collection('aa_data').doc(memberBook).update({ data: { claims: { [hash('已绑定成员')]: { status: 'confirmed', index: 1 } } } });
+  await db.collection('aa_data').doc(`invite_activity_${hash('long-lived-activity')}`).update({ data: { verifyUntil: Date.now() - 1 } });
+  for (const user of ['已验证游客', '已绑定成员']) {
+    assert.equal((await run({ action: 'authorizeInvitation', token }, user)).data.authorized, true);
+    assert.equal((await run({ action: 'joinOptions', token }, user)).ok, true);
+    assert.equal((await run({ action: 'viewInvitation', token }, user)).ok, user === '已绑定成员');
+  }
+  assert.equal(verifications, 1);
+  assert.equal((await run({ action: 'authorizeInvitation', token }, '从未验证的收件人')).data.authorized, false);
+  assert.equal((await run({ action: 'authorizeInvitation', token, proof: {} }, '从未验证的收件人')).diagnosticReason, 'activity-expired');
+  assert.equal((await run({ action: 'viewInvitation', token }, '从未验证的收件人')).code, 'PRIVATE');
+  await db.collection('aa_data').doc(memberBook).update({ data: { removedVisitors: { [hash('已验证游客')]: true } } });
+  assert.equal((await run({ action: 'authorizeInvitation', token }, '已验证游客')).code, 'CLAIM');
+  await run({ action: 'delete', ledgerId, revision: 1, requestId: 'delete-long-lived' });
+  for (const user of ['已验证游客', '已绑定成员', '创建人']) {
+    assert.equal((await run({ action: 'authorizeInvitation', token }, user)).code, 'SHARE');
+  }
+});
+
+test('私密活动云端复用、到期轮换保留旧卡片验证、删除后不能复活', async () => {
   const db = database();
   let created = 0;
   const handle = createHandler(db, undefined, {
@@ -1667,11 +1824,51 @@ test('私密活动云端复用、到期轮换保留旧卡片验证、停止后�
   assert.equal(created, 2);
   assert.equal(rotated.shareToken, first.shareToken);
   assert.equal((await run({ action: 'authorizeInvitation', token: first.shareToken, proof: { activity: first.activityId } }, '接收者')).ok, true);
-  await run({ action: 'revoke', ledgerId, revision: 1 });
+  assert.equal((await run({ action: 'revoke', ledgerId, revision: 1 })).code, 'ACTION');
   const next = (await run({ action: 'privateShare', ledgerId, revision: 1 })).data;
-  assert.equal(created, 3);
-  assert.notEqual(next.shareToken, first.shareToken);
-  assert.equal((await run({ action: 'authorizeInvitation', token: first.shareToken }, '接收者')).code, 'SHARE');
-  const mismatch = await run({ action: 'authorizeInvitation', token: next.shareToken, proof: { activity: first.activityId } }, '新接收者');
+  assert.equal(created, 2);
+  assert.equal(next.shareToken, first.shareToken);
+  assert.equal((await run({ action: 'authorizeInvitation', token: first.shareToken }, '接收者')).data.authorized, true);
+  const mismatch = await run({ action: 'authorizeInvitation', token: next.shareToken, proof: { activity: 'unknown-activity' } }, '新接收者');
   assert.equal(mismatch.diagnosticReason, 'activity-record-mismatch');
+  await run({ action: 'delete', ledgerId, revision: 1, requestId: 'delete-activity-book' });
+  assert.equal((await run({ action: 'authorizeInvitation', token: first.shareToken }, '接收者')).code, 'SHARE');
 });
+
+ test('返回列表时保留卡片，刷新失败不隐藏旧列表', async () => {
+  let reject;
+  const p = page({ showToast() {} }, () => new Promise((resolve, fail) => { reject = fail; }));
+  p.setData({ listMode: true, cloudReady: true, books: [{ id: 'existing' }] });
+  const pending = p.onShow();
+  assert.equal(p.data.loading, false);
+  assert.equal(p.data.books[0].id, 'existing');
+  reject(new Error('网络断开'));
+  await pending;
+  assert.equal(p.data.blocked, false);
+  assert.equal(p.data.books[0].id, 'existing');
+ });
+
+ test('下拉刷新保留账目，更新后保留标签，网络失败不清空页面', async () => {
+  let resolve;
+  let reject;
+  const p = page({ showToast() {}, stopPullDownRefresh() {} }, () => new Promise((done, fail) => { resolve = done; reject = fail; }));
+  p.options = { member: 'book-target' };
+  p.memberBook = 'book-target';
+  p.ledger = ledger();
+  p.setData({ readOnly: true, tab: 'settlement' });
+  p.render();
+  const total = p.data.total;
+  const pending = p.onPullDownRefresh();
+  assert.equal(p.data.loading, false);
+  assert.equal(p.data.ready, true);
+  assert.equal(p.data.total, total);
+  resolve({ ledger: { ...ledger(), title: '更新后' }, createdAt: Date.now(), identity: { status: 'confirmed' } });
+  await pending;
+  assert.equal(p.data.title, '更新后');
+  assert.equal(p.data.tab, 'settlement');
+  const failed = p.onPullDownRefresh();
+  reject(new Error('网络断开'));
+  await failed;
+  assert.equal(p.data.blocked, false);
+  assert.equal(p.data.title, '更新后');
+ });

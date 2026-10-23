@@ -1,3 +1,4 @@
+const { withTheme } = require('../../../utils/theme');
 const { request } = require('../../../utils/aa-cloud');
 const { profileMethods } = require('../../../utils/user-profile');
 const { fitImage, formatBytes, compressToTarget } = require('../../../utils/image-compressor');
@@ -7,7 +8,7 @@ function call(name, options) {
   return new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
 }
 
-Page({
+Page(withTheme(wx, {
   ...profileMethods(wx),
   data: { mode: 'compress', compressionMode: 'ratio', source: '', sourceSize: '', originalSize: 0, sourceWidth: 0, sourceHeight: 0, ratio: 50, targetKB: '', targetPresets: [100, 200, 500, 1024], result: '', resultSize: '', resultWidth: 0, resultHeight: 0, comparison: '', statusText: '', busy: false, error: '', needPermission: false },
   onLoad() {
@@ -186,4 +187,4 @@ Page({
       this.update({ error: permission ? '需要相册写入权限，请在设置中允许后重试' : '保存未完成，请重试', needPermission: permission });
     } finally { this.saving = false; this.update({ busy: false }); }
   },
-});
+}));

@@ -1,6 +1,7 @@
+const { withTheme } = require('../../../utils/theme');
 const { dateDifference, shiftDate, today } = require('../../../utils/date-calculator');
 
-Page({
+Page(withTheme(wx, {
   data: { mode: 'difference', start: '', end: '', count: '30', direction: 'after', inclusive: false, result: '', caption: '', error: '' },
   onLoad() { const date = today(); this.setData({ start: date, end: date }); this.calculate(); },
   onMode(event) { this.setData({ mode: event.currentTarget.dataset.mode }); this.calculate(); },
@@ -21,4 +22,4 @@ Page({
     } catch (error) { this.setData({ error: error.message, result: '', caption: '' }); }
   },
   onCopy() { if (this.data.result) wx.setClipboardData({ data: `${this.data.result}\n${this.data.caption}`, fail: () => wx.showToast({ title: '复制失败，请重试', icon: 'none' }) }); },
-});
+}));

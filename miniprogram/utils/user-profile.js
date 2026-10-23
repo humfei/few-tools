@@ -1,3 +1,4 @@
+const { formFeedback } = require('./form-feedback');
 const { request } = require('./aa-cloud');
 const PROFILE_CACHE_KEY = 'user-profile-cache-v1';
 // 头像是临时链接，定期更新以免长期缓存后失效。
@@ -134,7 +135,7 @@ function profileMethods(api) {
     async onProfileSave() {
       if (this.data.profileSaving || this.data.profileLoading) return;
       const nickname = (this.data.nicknameInput || '').trim();
-      if (!nickname || nickname.length > 10 || this.data.nicknameValid === false) { this.setData({ profileError: '昵称请填写 1–10 字' }); return; }
+      if (!nickname || nickname.length > 10 || this.data.nicknameValid === false) { formFeedback(api, this, { profileError: '昵称请填写 1–10 字' }); return; }
       this.profileRecovery = null;
       this.setData({ profileSaving: true, profileError: '' });
       try {
@@ -153,7 +154,7 @@ function profileMethods(api) {
         this.avatarRetryUsed = false;
         this.setData({ profile, nicknameInput: profile.nickname, avatarDraft: '', profileDirty: false, profileEditing: false });
         if (!this.data.joining) api.showToast({ title: '资料已保存', icon: 'success' });
-      } catch (error) { this.setData({ profileError: error.message || '没有保存成功，请重试' }); }
+      } catch (error) { formFeedback(api, this, { profileError: error.message || '没有保存成功，请重试' }); }
       finally { this.setData({ profileSaving: false }); }
     },
   };
