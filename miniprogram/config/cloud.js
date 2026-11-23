@@ -1,1 +1,1 @@
-module.exports = { env: 'your-cloud-env', functionName: 'aaLedger' };
+module.exports = { env: require('./deployment').env, functionName: 'aaLedger' };

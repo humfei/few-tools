@@ -33,6 +33,6 @@ test('只删除白名单中的工具记录，未知键保留，部分失败如�
 
 test('全部工具都有联网说明，备案信息统一配置', () => {
   assert.deepEqual(Object.keys(NETWORK_DETAILS).sort(), tools.map((tool) => tool.id).sort());
-  assert.equal(APP_INFO.filingNumber, '示例备案号');
+  assert.equal(APP_INFO.filingNumber, require('../miniprogram/config/deployment').filingNumber);
   assert.equal(APP_INFO.filingUrl, 'https://beian.miit.gov.cn/');
 });

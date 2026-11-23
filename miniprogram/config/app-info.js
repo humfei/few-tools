@@ -2,7 +2,7 @@ const APP_INFO = {
   name: '几样工具',
   englishName: 'few-tools',
   version: '1.0.31',
-  filingNumber: '示例备案号',
+  filingNumber: require('./deployment').filingNumber,
   filingUrl: 'https://beian.miit.gov.cn/',
 };
 

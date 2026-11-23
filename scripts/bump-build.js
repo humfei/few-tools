@@ -24,5 +24,9 @@ function bumpBuild(root) {
   return info;
 }
 
-if (require.main === module) bumpBuild(path.resolve(__dirname, '..'));
+if (require.main === module) {
+  const root = path.resolve(__dirname, '..');
+  require('./configure').configure(root);
+  bumpBuild(root);
+}
 module.exports = { nextBuild, bumpBuild };

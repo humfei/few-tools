@@ -7,3 +7,9 @@ project.private.config.json
 *.log
 .DS_Store
 Thumbs.db
+
+# 本地私有配置及其生成产物
+config.local.json
+project.config.json
+miniprogram/config/deployment.js
+cloudfunctions/aaLedger/deployment.js

@@ -8,7 +8,7 @@ const { createPrivateInvitation } = require('./private-invitation');
 const { plan, statusView, resetChangedPlan } = require('./transfer-status');
 const { restoreLedger, summarize } = require('./ledger');
 const COLLECTION = 'aa_data';
-const APPID = 'wx0000000000000000';
+const { appid: APPID } = require('./deployment');
 const hash = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const fail = (code, message) => { const error = new Error(message); error.code = code; throw error; };
 

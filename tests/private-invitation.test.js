@@ -31,11 +31,11 @@ test('私密邀请必须解密并核对可信微信身份和小程序标识', as
     return Buffer.concat([cipher.update(JSON.stringify(data)), cipher.final()]).toString('base64');
   };
   const api = createPrivateInvitation(async () => ({ openid: '本人', session_key: key.toString('base64') }), () => 'test-secret');
-  const proof = { code: 'login', iv: iv.toString('base64'), encryptedData: encrypt({ activity_id: 'activity', watermark: { appid: 'wx0000000000000000' } }) };
+  const proof = { code: 'login', iv: iv.toString('base64'), encryptedData: encrypt({ activity_id: 'activity', watermark: { appid: require('../cloudfunctions/aaLedger/deployment').appid } }) };
   assert.equal(await api.verify(proof, '本人'), 'activity');
-  assert.equal(await api.verify({ ...proof, encryptedData: encrypt({ activityId: 'activity', watermark: { appid: 'wx0000000000000000' } }) }, '本人'), 'activity');
+  assert.equal(await api.verify({ ...proof, encryptedData: encrypt({ activityId: 'activity', watermark: { appid: require('../cloudfunctions/aaLedger/deployment').appid } }) }, '本人'), 'activity');
   await assert.rejects(api.verify({ ...proof, encryptedData: encrypt({ activityId: 'activity' }) }, '本人'), { diagnosticReason: 'watermark-missing' });
-  await assert.rejects(api.verify({ ...proof, encryptedData: encrypt({ activityId: 'one', activity_id: 'two', watermark: { appid: 'wx0000000000000000' } }) }, '本人'), { diagnosticReason: 'activity-conflicting' });
+  await assert.rejects(api.verify({ ...proof, encryptedData: encrypt({ activityId: 'one', activity_id: 'two', watermark: { appid: require('../cloudfunctions/aaLedger/deployment').appid } }) }, '本人'), { diagnosticReason: 'activity-conflicting' });
   await assert.rejects(api.verify({ ...proof, encryptedData: 'broken' }, '本人'), { diagnosticReason: 'decrypt-failed' });
   await assert.rejects(api.verify(proof, '别人'), { code: 'PRIVATE' });
   await assert.rejects(api.verify({ ...proof, encryptedData: encrypt({ activity_id: 'activity', watermark: { appid: '其他小程序' } }) }, '本人'), { code: 'PRIVATE' });

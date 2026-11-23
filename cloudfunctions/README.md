@@ -1,6 +1,6 @@
 # AA账本云开发
 
-绑定 AppID `wx0000000000000000`，环境 `your-cloud-env`。小程序只在打开 AA账本时初始化云开发，其余工具继续本机处理。前端调用内置 `wx.cloud.callFunction`，服务端使用官方 `wx-server-sdk` 4.0.2。
+绑定 AppID `<本地配置的 AppID>`，环境 `<本地配置的云环境 ID>`。小程序只在打开 AA账本时初始化云开发，其余工具继续本机处理。前端调用内置 `wx.cloud.callFunction`，服务端使用官方 `wx-server-sdk` 4.0.2。
 
 ## 部署
 

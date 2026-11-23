@@ -1,6 +1,6 @@
 const https = require('node:https');
 const crypto = require('node:crypto');
-const APPID = 'wx0000000000000000';
+const { appid: APPID } = require('./deployment');
 const denied = (reason = 'proof-invalid') => { return Object.assign(new Error('邀请验证未通过，请从记账人发送的卡片重试'), { code: 'PRIVATE', diagnosticReason: reason }); };
 
 function request(path, params, body) {

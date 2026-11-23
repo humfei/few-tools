@@ -7,7 +7,7 @@ const { createRequire } = require('node:module');
 const { createHandler } = require('../cloudfunctions/aaLedger/service');
 const { createLedger } = require('../miniprogram/utils/aa-ledger');
 const { request } = require('../miniprogram/utils/aa-cloud');
-const context = (user) => ({ APPID: 'wx0000000000000000', OPENID: user });
+const context = (user) => ({ APPID: require('../cloudfunctions/aaLedger/deployment').appid, OPENID: user });
 function database() {
   let docs = new Map();
   const access = (map) => ({ collection: () => ({
