@@ -47,6 +47,13 @@ button.active { border-bottom: 4rpx solid var(--color-primary); color: var(--col
 .actions > button { flex: 1; width: 0; }
 .footnote { margin-top: 32rpx; font-size: 22rpx; color: var(--color-muted); line-height: 1.8; }
 .error { background: var(--night-accent-soft, #ffe9de); color: var(--night-accent, #963a21); padding: 20rpx; margin-bottom: 24rpx; border-radius: 12rpx; }
+.mode-bar { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; margin-bottom: 20rpx; padding: 14rpx 22rpx; border-radius: 14rpx; background: var(--color-soft); }
+.mode-name { font-size: 26rpx; font-weight: 600; }
+.mode-hint, .mode-description { font-size: 24rpx; color: var(--night-secondary, #655f54); }
+button.mode-switch { flex-shrink: 0; margin: 0; padding: 16rpx 0; background: transparent; color: var(--color-primary); font-size: 26rpx; line-height: 1.5; font-weight: 600; }
+.cloud-problem { margin-bottom: 24rpx; padding: 32rpx 28rpx; }
+.cloud-problem .mode-description { margin-top: 12rpx; line-height: 1.7; font-size: 26rpx; }
+.cloud-problem .actions button { padding: 22rpx 8rpx; font-size: 26rpx; }
 .settlement-mode { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-bottom: 24rpx; font-size: 26rpx; color: var(--night-secondary, #71604a); }
 .family-note { padding: 20rpx; margin: 20rpx 0; background: var(--night-soft, #f2ecdf); border-radius: 12rpx; font-size: 26rpx; color: var(--night-secondary, #71604a); line-height: 1.7; }
 .free-options { margin-top: 16rpx; }

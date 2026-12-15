@@ -70,14 +70,17 @@ function profileMethods(api) {
           if (!stamp.resetAt || stamp.resetAt === cached.resetAt) return;
           clearProfileCache(api);
           if (this.data.profileEditing || this.data.profileSaving) return;
-        } catch (_) { return; }
+        } catch (error) { return error; }
       }
       this.setData({ profileLoading: true, profileError: '' });
       try {
         const profile = await request(api, 'getProfile');
         cacheProfile(api, profile);
         this.setData({ profile, nicknameInput: profile.nickname, avatarDraft: '', profileDirty: false, nicknameValid: true });
-      } catch (error) { this.setData({ profileError: '资料暂时打不开，点击重试' }); }
+      } catch (error) {
+        this.setData({ profileError: '资料暂时打不开，点击重试' });
+        return error;
+      }
       finally { this.setData({ profileLoading: false }); }
     },
     async onProfileImageError() {

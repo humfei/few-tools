@@ -6,13 +6,16 @@ const { authorizeInvitation, preparePrivateShare } = require('../../../utils/pri
 const { saveReceipt, createInvitationCover } = require('../../../utils/aa-receipt');
 const { publicReceipt } = require('../../../utils/aa-public-receipt');
 const newBookMethods = require('./new-book');
+const { bookModeMethods, newBookId, preferredLocalMode } = require('./book-mode');
 const { profileMethods } = require('../../../utils/user-profile');
 const { buildGroups, nextGroupName, assignGroup, GROUP_STYLES } = require('../../../utils/family-groups');
 
 module.exports = (wx, settlementPage = false) => ({
   ...profileMethods(wx),
   ...newBookMethods(wx),
+  ...bookModeMethods(wx),
   data: {
+    localMode: false, cloudProblem: '', reconnecting: false,
     profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true, invitationProfile: false, joining: false, privacyReady: false, privacyChecking: false, profileDiagnostic: '',
     inlineFocus: -1,
     newMemberPanel: false, newMemberIndex: -1, newMemberName: '', newMemberFamily: '', newMemberMe: false, newMemberError: '', newGroupPanel: false, newGroupName: '', newGroupOriginal: '', newGroupError: '', groupSuggestions: [], suggestionRound: 0, creatorPanel: false, createdInvite: false,
@@ -49,6 +52,11 @@ module.exports = (wx, settlementPage = false) => ({
     // 旧版本地账本已停用，仅清理这一项，不读取或迁移到云端。
     try { wx.removeStorageSync(STORAGE_KEY); } catch (error) { /* 清理失败下次重试，不影响云端使用。 */ }
     const shared = Object.prototype.hasOwnProperty.call(options, 'share') || Object.prototype.hasOwnProperty.call(options, 'member');
+    // 分享和参与入口只走云端。明细页按打开时的来源读写，不随其他页面切换。
+    if (!preserve) {
+      const localMode = !shared && (options.local === '1' || (!options.id && preferredLocalMode(wx)));
+      this.setData({ localMode, cloudProblem: '' });
+    }
     if (!preserve) this.setData({ managementPage: options.manage === '1' && !!options.id && !shared, invitationPanel: false, invitationUnavailable: false, invitationMessage: '', loading: true, blocked: false, error: '', cloudReady: false, readOnly: shared, canAddExpense: false, editableExpenseIds: [], memberView: Object.prototype.hasOwnProperty.call(options, 'member'), detail: null, identityPanel: false });
     if (!preserve && wx.hideShareMenu) wx.hideShareMenu();
     try {
@@ -59,10 +67,13 @@ module.exports = (wx, settlementPage = false) => ({
       }
       this.setData({ listMode: false });
       if (options.new && !shared) {
-        this.ledgerId = this.ledgerId || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        this.ledgerId = this.ledgerId || newBookId(this.data.localMode);
         this.revision = this.revision || 0;
-        this.setData({ cloudReady: true });
-        await this.loadProfile();
+        if (!this.data.localMode) {
+          this.setData({ cloudReady: true });
+          const problem = await this.loadProfile();
+          if (problem && problem.cloudUnavailable) this.setData({ cloudProblem: problem.message });
+        }
         this.initializeNewMembers();
         return;
       }
@@ -78,7 +89,7 @@ module.exports = (wx, settlementPage = false) => ({
         }
         const snapshot = options.member ? await this.cloudRequest('viewMember', { memberBook: options.member }) : await this.cloudRequest(options.invite ? 'viewInvitation' : 'viewShare', { token: options.share });
         this.memberBook = snapshot.memberBook || options.member || '';
-        this.setData({ blocked: false, error: '' });
+        this.setData({ blocked: false, error: '', cloudProblem: '' });
         this.setData({ canAddExpense: !!snapshot.canAddExpense, editableExpenseIds: snapshot.editableExpenseIds || [] });
         this.setData({ transferStatus: snapshot.transferStatus || {}, identity: snapshot.identity || {}, hideInvited: snapshot.hideInvited !== false, memberAvatars: snapshot.avatars || {}, memberIndex: Number.isInteger(snapshot.memberIndex) ? snapshot.memberIndex : null, averageCents: Number.isInteger(snapshot.averageCents) ? snapshot.averageCents : null });
         this.ledger = restoreLedger(snapshot.ledger);
@@ -88,7 +99,7 @@ module.exports = (wx, settlementPage = false) => ({
         return;
       }
       this.ledgerId = options.id || 'legacy';
-      const state = await this.cloudRequest('load', { ledgerId: this.ledgerId });
+      const state = await this.bookRequest('load', { ledgerId: this.ledgerId });
       if (preserve && !state.ledger) { const error = new Error('账本已不存在'); error.code = 'NOT_FOUND'; throw error; }
       this.setData({ blocked: false, error: '' });
       this.revision = state.revision;
@@ -97,10 +108,11 @@ module.exports = (wx, settlementPage = false) => ({
       this.setData({ transferStatus: state.transferStatus || {}, memberIndex: Number.isInteger(state.memberIndex) ? state.memberIndex : null, memberAvatars: state.avatars || {} });
       if (this.ledger) this.render();
       else this.setData({ ready: false });
-      this.setData({ cloudReady: true, shareToken: state.shareToken || '', shareReady: false, conflict: false, editing: false, configuring: false });
+      this.setData({ cloudReady: !this.data.localMode, shareToken: state.shareToken || '', shareReady: false, conflict: false, editing: false, configuring: false });
       if (this.ledger && this.data.managementPage) this.onConfigure();
 
     } catch (error) {
+      if (shared) this.setData({ cloudProblem: error.cloudUnavailable ? error.message : '' });
       if (preserve && !['AUTH', 'PRIVATE', 'SHARE', 'CLAIM', 'NOT_FOUND'].includes(error.code)) {
         wx.showToast({ title: error.message || '更新失败，请稍后下拉重试', icon: 'none' });
         return false;
@@ -109,32 +121,23 @@ module.exports = (wx, settlementPage = false) => ({
       this.setData({ blocked: true, invitationUnavailable, invitationMessage: invitationUnavailable ? (['PRIVATE', 'CLAIM'].includes(error.code) ? error.message : '邀请已失效，请联系记账人重新邀请') : '', ...(invitationUnavailable ? { ready: false, invitationProfile: false } : {}), error: error.message || '账本读取失败，原记录未被覆盖' });
     } finally { this.setData({ loading: false }); this.prewarmInvitation(); }
   },
-  onUnload() { this.invitationEpoch = (this.invitationEpoch || 0) + 1; },
+  onUnload() {
+    this.loadingBooks = null;
+    this.invitationEpoch = (this.invitationEpoch || 0) + 1;
+  },
   prewarmInvitation() {
     const epoch = this.invitationEpoch;
     const run = () => {
-      if (this.invitationEpoch !== epoch || !this.ledger || !this.data.ready || !this.data.cloudReady || this.data.listMode || this.data.readOnly || this.data.managementPage || this.data.blocked || this.data.busy) return;
+      if (this.invitationEpoch !== epoch || !this.ledger || !this.data.ready || !this.data.cloudReady || this.data.cloudProblem || this.data.listMode || this.data.readOnly || this.data.managementPage || this.data.blocked || this.data.busy) return;
       this.onPrepareShare(true);
     };
     // 等页面和封面 canvas 就绪，不阻塞账本内容展示。
     if (wx.nextTick) wx.nextTick(run);
     else run();
   },
-  async loadBooks(preserve = false) {
-    if (this.loadingBooks) return;
-    this.loadingBooks = true;
-    if (!preserve) this.setData({ loading: true, blocked: false, error: '' });
-    try {
-      const state = await this.cloudRequest('list');
-      this.setData({ blocked: false, error: '', books: state.books.map((item) => ({ ...item, amount: money(item.total), date: item.updatedAt ? paymentFields(item.updatedAt).paymentDate : '' })), cloudReady: true });
-    } catch (error) {
-      if (preserve) wx.showToast({ title: error.message || '更新失败，请稍后下拉重试', icon: 'none' });
-      else this.setData({ blocked: true, error: error.message || '账本暂时打不开，请重试' });
-    } finally { this.loadingBooks = false; this.setData({ loading: false }); }
-  },
   onShow() {
     if (this.skipFirstShow) { this.skipFirstShow = false; return; }
-    if (this.data.listMode) return this.loadBooks(this.data.cloudReady);
+    if (this.data.listMode) return this.loadBooks(!this.data.blocked, preferredLocalMode(wx, this.data.localMode));
   },
   async onPullDownRefresh() {
     try {
@@ -143,20 +146,20 @@ module.exports = (wx, settlementPage = false) => ({
         wx.showToast({ title: '请先保存或取消编辑', icon: 'none' });
         return;
       }
-      if (this.data.listMode) await this.loadBooks(this.data.cloudReady);
+      if (this.data.listMode) await this.loadBooks(!this.data.blocked);
       else if (this.data.ready && !this.data.blocked) await this.refreshLedger();
       else await this.onRetry();
     } finally { if (wx.stopPullDownRefresh) wx.stopPullDownRefresh(); }
   },
   onOpenBook(event) {
     const book = this.data.books.find((item) => item.id === event.currentTarget.dataset.id);
-    if (!book) return;
-    wx.navigateTo({ url: `/pages/tools/aa-ledger/index?${book.joined ? 'member' : 'id'}=${encodeURIComponent(book.id)}` });
+    if (!book || this.data.busy) return;
+    wx.navigateTo({ url: `/pages/tools/aa-ledger/index?${book.joined ? 'member' : 'id'}=${encodeURIComponent(book.id)}${this.data.localMode ? '&local=1' : ''}` });
   },
   onManageBook(event) {
     const book = this.data.books.find((item) => item.id === event.currentTarget.dataset.id);
     if (!book || book.joined || this.data.busy) return;
-    wx.navigateTo({ url: `/pages/tools/aa-ledger/index?id=${encodeURIComponent(book.id)}&manage=1` });
+    wx.navigateTo({ url: `/pages/tools/aa-ledger/index?id=${encodeURIComponent(book.id)}&manage=1${this.data.localMode ? '&local=1' : ''}` });
   },
   onDeleteBook(event) {
     if (this.data.busy || this.data.readOnly || !this.data.listMode) return;
@@ -164,14 +167,15 @@ module.exports = (wx, settlementPage = false) => ({
     if (!book || book.joined) return;
     this.setData({ busy: true });
     wx.showModal({
-      title: '删除账本', content: `删除「${book.title}」及全部支出？删除后无法恢复，之前的分享也会停止。`,
+      title: this.data.localMode ? '删除本地账本' : '删除账本',
+      content: `删除「${book.title}」及全部支出？删除后无法恢复${this.data.localMode ? '。' : '，之前的分享也会停止。'}`,
       confirmText: '删除', confirmColor: '#a13924',
       success: async (result) => {
         if (!result.confirm) { this.setData({ busy: false }); return; }
         const key = `${book.id}:${book.revision}`;
         if (!this.pendingDeletion || this.pendingDeletion.key !== key) this.pendingDeletion = { key, requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` };
         try {
-          await this.cloudRequest('delete', { ledgerId: book.id, revision: book.revision, requestId: this.pendingDeletion.requestId });
+          await this.bookRequest('delete', { ledgerId: book.id, revision: book.revision, requestId: this.pendingDeletion.requestId });
           this.pendingDeletion = null;
           this.setData({ books: this.data.books.filter((item) => item.id !== book.id), error: '' });
         } catch (error) { this.setData({ error: error.code === 'CONFLICT' ? '这本账本有新的修改，请刷新后再删除' : error.message || '没有删除成功，请重试' }); }
@@ -182,7 +186,7 @@ module.exports = (wx, settlementPage = false) => ({
   },
   onNewBook() {
     if (this.data.readOnly || this.data.busy) return;
-    wx.navigateTo({ url: '/pages/tools/aa-ledger/index?new=1' });
+    wx.navigateTo({ url: '/pages/tools/aa-ledger/index?new=1' + (this.data.localMode ? '&local=1' : '') });
   },
   onBookList() {
     if (this.data.busy) return;
@@ -319,13 +323,14 @@ module.exports = (wx, settlementPage = false) => ({
     finally { this.setData({ busy: false, joining: false }); }
   },
   async onBindingsOpen() {
-    if (this.data.busy || this.data.bindingsLoading || this.data.readOnly) return;
+    if (this.data.localMode || this.data.busy || this.data.bindingsLoading || this.data.readOnly) return;
     this.setData({ bindingsLoading: true, error: '' });
     try {
-      const result = await this.cloudRequest('bindings', { ledgerId: this.ledgerId });
+      const result = await this.bookRequest('bindings', { ledgerId: this.ledgerId });
+      if (this.data.localMode) return;
       this.setData({ bindings: result.claims });
       this.refreshMemberBindings();
-    } catch (error) { this.setData({ error: error.message }); }
+    } catch (error) { if (!this.data.localMode) this.setData({ error: error.message }); }
     finally { this.setData({ bindingsLoading: false }); }
   },
   onBindingsClose() { this.setData({ bindingsPanel: false }); },
@@ -407,7 +412,7 @@ module.exports = (wx, settlementPage = false) => ({
       if (!result.confirm || (this.data.readOnly && !item.canEdit) || this.data.transferSaving) return;
       this.setData({ transferSaving: true, transferError: '' });
       try {
-        const saved = await this.cloudRequest(this.data.readOnly ? 'setMemberTransferStatus' : 'setTransferStatus', { ...(this.data.readOnly ? { memberBook: this.memberBook } : { ledgerId: this.ledgerId }), index: this.data.readOnly ? status.indices[index] : index, key: status.key, version: status.version, paid: !item.paid });
+        const saved = await this.bookRequest(this.data.readOnly ? 'setMemberTransferStatus' : 'setTransferStatus', { ...(this.data.readOnly ? { memberBook: this.memberBook } : { ledgerId: this.ledgerId }), index: this.data.readOnly ? status.indices[index] : index, key: status.key, version: status.version, paid: !item.paid });
         this.setData({ transferStatus: saved, transfers: this.data.transfers.map((row, i) => ({ ...row, paid: !!saved.paid[i] })) });
       } catch (error) { this.setData({ transferError: error.message || '保存失败，请重试' }); }
       finally { this.setData({ transferSaving: false }); }
@@ -432,16 +437,16 @@ module.exports = (wx, settlementPage = false) => ({
     }
   },
   async commit(ledger) {
-    if (this.data.readOnly || this.data.busy || !this.data.cloudReady || this.data.conflict) return false;
+    if (this.data.readOnly || this.data.busy || this.data.blocked || (!this.data.cloudReady && !this.data.localMode) || this.data.conflict) return false;
     try { if (ledger) summarize(ledger); } catch (error) { formFeedback(wx, this, { error: error.message }); return false; }
     const serialized = JSON.stringify({ ledger, creatorIndex: !this.data.ready ? this.data.creatorIndex : null });
     if (!this.pendingWrite || this.pendingWrite.serialized !== serialized) this.pendingWrite = { serialized, requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` };
     this.setData({ busy: true, error: '' });
     try {
-      const state = await this.cloudRequest('save', { ledgerId: this.ledgerId, ledger, revision: this.revision, requestId: this.pendingWrite.requestId, ...(!this.data.ready ? { creatorIndex: this.data.creatorIndex, requireIdentity: true } : {}) });
+      const state = await this.bookRequest('save', { ledgerId: this.ledgerId, ledger, revision: this.revision, requestId: this.pendingWrite.requestId, ...(!this.data.ready ? { creatorIndex: this.data.creatorIndex, requireIdentity: true } : {}) });
       this.revision = state.revision;
       this.pendingWrite = null;
-      if (this.ledgerId) this.options = { id: this.ledgerId };
+      if (this.ledgerId) this.options = { id: this.ledgerId, ...(this.data.localMode ? { local: '1' } : {}) };
       if (wx.setNavigationBarTitle) wx.setNavigationBarTitle({ title: '账本明细' });
       this.ledger = state.ledger;
       this.setData({ transferStatus: state.transferStatus || {} });
@@ -526,7 +531,7 @@ module.exports = (wx, settlementPage = false) => ({
     } finally { this.setData({ busy: false }); }
   },
   async onMembersOpen() {
-    if (!this.data.ready || !this.ledger || this.data.loading || this.data.busy || this.data.readOnly || this.data.editing || this.data.configuring) return;
+    if (this.data.localMode || !this.data.ready || !this.ledger || this.data.loading || this.data.busy || this.data.readOnly || this.data.editing || this.data.configuring) return;
     this.onConfigure();
     this.setData({ configuring: false, invitationPanel: true });
     await Promise.all([this.onBindingsOpen(), this.onPrepareShare()]);
@@ -773,7 +778,7 @@ module.exports = (wx, settlementPage = false) => ({
     if (this.data.readOnly && selectedId && !this.data.editableExpenseIds.includes(selectedId)) return;
     if (this.data.readOnly) {
       this.setData({ busy: true, error: '' });
-      try { this.expenseEditor = await this.cloudRequest('memberExpenseEditor', { memberBook: this.memberBook, ...(selectedId ? { expenseId: selectedId } : {}) }); }
+      try { this.expenseEditor = await this.bookRequest('memberExpenseEditor', { memberBook: this.memberBook, ...(selectedId ? { expenseId: selectedId } : {}) }); }
       catch (error) { this.setData({ error: error.message }); return; }
       finally { this.setData({ busy: false }); }
     } else this.expenseEditor = this.ledger;
@@ -809,7 +814,7 @@ module.exports = (wx, settlementPage = false) => ({
         if (!this.pendingMemberWrite || this.pendingMemberWrite.serialized !== serialized) this.pendingMemberWrite = { serialized, requestId: Date.now() + '-' + Math.random().toString(36).slice(2) };
         this.setData({ busy: true, error: '' });
         try {
-          await this.cloudRequest('saveMemberExpense', { memberBook: this.memberBook, expense, expenseId: this.data.editId, revision: source.revision, requestId: this.pendingMemberWrite.requestId });
+          await this.bookRequest('saveMemberExpense', { memberBook: this.memberBook, expense, expenseId: this.data.editId, revision: source.revision, requestId: this.pendingMemberWrite.requestId });
           this.pendingMemberWrite = null;
           this.setData({ editing: false });
           await this.refreshLedger();
@@ -826,7 +831,7 @@ module.exports = (wx, settlementPage = false) => ({
     return wx.showModal({ title: '删除这笔支出', content: '删除后会重新计算分摊和转账方案。', success: async (result) => {
       if (result.confirm) {
         const saved = await this.commit({ ...this.ledger, expenses: this.ledger.expenses.filter((item) => item.id !== id) });
-        if (saved) this.onCloseDetail();
+        if (saved || this.data.cloudProblem) this.onCloseDetail();
       }
     } });
   },

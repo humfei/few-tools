@@ -24,7 +24,7 @@
     <view class="section-top reset-heading"><view class="section-heading">我的数据</view><text class="section-caption">仅限本人</text></view>
     <view class="surface reset-panel">
       <view class="book-title">重置我的数据</view>
-      <view class="helper-text">清空头像昵称、自建账本及本机缓存和工具记录。</view>
+      <view class="helper-text">清空头像昵称、自建云端账本、全部本地账本、本机缓存和其他工具记录。</view>
       <view class="preserved-note">在别人账本中的数据、绑定和访问权限保留。</view>
       <button class="button button-secondary wide" disabled="{{busy}}" bindtap="onPreviewUser">{{userPreview ? '重新查看重置范围' : '查看我的资料与重置范围'}}</button>
       <view class="user-preview" wx:if="{{userPreview}}">

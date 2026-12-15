@@ -6,6 +6,8 @@ const { formatBytes } = require('../../utils/image-compressor');
 const { profileMethods } = require('../../utils/user-profile');
 const { request } = require('../../utils/aa-cloud');
 
+const networkStatus = { 'aa-ledger': '可离线记账', 'image-compressor': '选图需联网' };
+
 Page(withTheme(wx, {
   ...profileMethods(wx),
   data: {
@@ -13,7 +15,11 @@ Page(withTheme(wx, {
     profile: {}, profileEditing: false, nicknameInput: '', avatarDraft: '', profileDirty: false, profileLoading: false, profileSaving: false, profileError: '', nicknameValid: true,
     appInfo: APP_INFO, version: APP_INFO.version, section: '', error: '', storageReady: false, busy: false,
     records: [], used: '', limit: '', percent: 0, otherCount: 0,
-    networks: tools.map((tool) => ({ id: tool.id, name: tool.name, status: ['aa-ledger', 'image-compressor'].includes(tool.id) ? '需要联网' : NETWORK_DETAILS[tool.id] ? '无需联网' : '待补充说明', detail: NETWORK_DETAILS[tool.id] || '该工具联网情况尚未说明。' })),
+    networks: tools.map(({ id, name }) => ({
+      id, name,
+      status: networkStatus[id] || (NETWORK_DETAILS[id] ? '无需联网' : '待补充说明'),
+      detail: NETWORK_DETAILS[id] || '该工具联网情况尚未说明。',
+    })),
   },
   onLoad(options = {}) {
     if (['storage', 'network', 'help', 'privacy'].includes(options.section)) this.setData({ section: options.section });
@@ -54,8 +60,8 @@ Page(withTheme(wx, {
     if (id !== 'all' && !record) return;
     this.setData({ busy: true });
     wx.showModal({
-      title: id === 'all' ? '清空全部工具记录' : `清空${record.name}`,
-      content: id === 'all' ? '将清空这台手机上的锄大地记录，并恢复默认工具排序，无法恢复。当前 AA 账本和分享不受影响。请先保存重要记录。' : `将删除${record.detail}，无法恢复。确定继续？`,
+      title: id === 'all' ? '清空记分和排序记录' : `清空${record.name}`,
+      content: id === 'all' ? '将清空这台手机上的锄大地记录，并恢复默认工具排序，无法恢复。本地和云端的 AA 账本都不受影响。请先保存重要记录。' : `将删除${record.detail}，无法恢复。确定继续？`,
       confirmText: '确认清空', confirmColor: '#a13924',
       success: (response) => {
         if (!response.confirm) return;

@@ -24,10 +24,28 @@
     <scroll-view scroll-y class="family-targets"><view class="family-target-list"><button class="family-target" wx:for="{{familyGroups}}" wx:key="name" data-family="{{item.name}}" bindtap="onAssignFamily"><text class="family-dot" style="background: {{item.color}};"></text>{{item.name}}</button><button class="family-target" bindtap="onAddFamily">＋ 新分组</button></view></scroll-view>
   </view>
   <view class="invitation-unavailable" wx:if="{{invitationUnavailable && !loading}}"><image src="/assets/icons/invitation-unavailable.svg" class="invitation-unavailable-icon" mode="aspectFit" /><view>{{invitationMessage}}</view></view>
-  <view class="error" wx:if="{{error && !invitationUnavailable}}">{{error}}</view>
+  <view class="error" wx:if="{{error && error !== cloudProblem && !invitationUnavailable}}">{{error}}</view>
+  <view wx:if="{{cloudProblem && !loading}}" class="surface cloud-problem" role="alert">
+    <view class="section-heading">{{cloudProblem}}</view>
+    <view class="mode-description" wx:if="{{readOnly}}">参与和邀请的账本需要联网。可以先打开自己的本地账本，当前页面会保留。</view>
+    <view class="mode-description" wx:elif="{{listMode || blocked}}">可以先用本地模式记账。记录只保存在这台设备上，不会自动同步到云端。</view>
+    <view class="mode-description" wx:elif="{{ready}}">{{editing || configuring ? '当前修改已保留。可以重试保存，或另存本地副本后继续编辑。' : '可以将已加载的账目另存为本地副本。'}}恢复连接后请核对云端记录。</view>
+    <view class="mode-description" wx:else>可以继续尝试创建云端账本，或保留表单，改在本机创建。</view>
+    <view class="actions">
+      <button wx:if="{{!editing && !configuring && (blocked || listMode || ready)}}" class="button button-primary" bindtap="onRetryConnection" loading="{{reconnecting}}" disabled="{{busy || reconnecting}}">{{reconnecting ? '连接中' : '重试连接'}}</button>
+      <button class="button button-secondary" bindtap="onSwitchMode" disabled="{{busy}}">{{readOnly ? '打开本地账本' : ready && !blocked ? '另存到本地' : '切换本地模式'}}</button>
+    </view>
+  </view>
+  <view class="mode-bar" wx:elif="{{!loading && (localMode || (listMode && !blocked))}}">
+    <view>
+      <view class="mode-name">{{localMode ? '本地模式' : '云端模式'}}</view>
+      <view wx:if="{{localMode}}" class="mode-hint">仅存本机，不同步、不支持邀请</view>
+    </view>
+    <button wx:if="{{listMode}}" class="mode-switch" bindtap="onSwitchMode" disabled="{{busy}}">{{localMode ? '切回云端模式' : '切换本地模式'}}</button>
+  </view>
 
   <view class="loading-state" wx:if="{{loading && !joining}}" role="status" aria-label="正在加载账本"><view class="loading-heading"><view class="loading-spinner"></view><text>{{readOnly && !memberView ? '打开结算单' : '打开账本'}}</text></view><view class="loading-skeleton"><view class="skeleton-line skeleton-title"></view><view class="skeleton-line skeleton-amount"></view><view class="skeleton-divider"></view><view class="skeleton-line"></view><view class="skeleton-line skeleton-short"></view></view></view>
-  <button class="button button-secondary" wx:if="{{blocked && !loading && !invitationUnavailable}}" bindtap="onRetry">重新加载</button>
+  <button class="button button-secondary" wx:if="{{blocked && !loading && !invitationUnavailable && !cloudProblem}}" bindtap="onRetry">重新加载</button>
   <button class="button button-secondary" wx:if="{{conflict}}" bindtap="onReloadCloud">重新打开账本</button>
   <view wx:if="{{listMode && !loading && !blocked}}" class="book-list">
     <view class="book-list-heading"><view class="setup-title">我的账本</view><button class="button button-primary book-new" bindtap="onNewBook">＋ 新建</button></view>
@@ -50,7 +68,7 @@
     </view>
     <block wx:elif="{{ready}}">
       <view class="ledger-overview" wx:if="{{!editing}}">
-        <view class="overview-top {{!readOnly ? 'overview-top-with-invite' : ''}}"><view class="overview-name">{{title}}</view><button wx:if="{{!readOnly}}" class="overview-avatars" bindtap="onMembersOpen" aria-label="邀请与绑定成员"><block wx:for="{{overviewMembers}}" wx:key="index"><image wx:if="{{item.avatar}}" class="overview-avatar" src="{{item.avatar}}" mode="aspectFill" /><text wx:else class="overview-avatar overview-avatar-fallback">{{item.name[0]}}</text></block><text class="overview-avatar overview-avatar-more">+</text></button></view>
+        <view class="overview-top {{!readOnly && !localMode ? 'overview-top-with-invite' : ''}}"><view class="overview-name">{{title}}</view><button wx:if="{{!readOnly && !localMode}}" class="overview-avatars" bindtap="onMembersOpen" aria-label="邀请与绑定成员"><block wx:for="{{overviewMembers}}" wx:key="index"><image wx:if="{{item.avatar}}" class="overview-avatar" src="{{item.avatar}}" mode="aspectFill" /><text wx:else class="overview-avatar overview-avatar-fallback">{{item.name[0]}}</text></block><text class="overview-avatar overview-avatar-more">+</text></button></view>
         <view class="overview-bottom"><view class="overview-total"><view class="overview-caption">总支出<text class="overview-expense-count">（共{{expenses.length}}笔）</text></view><view class="overview-amount"><text>¥</text>{{total}}</view></view><button class="transfer-entry" bindtap="onTransfersOpen">转账方案 <text>›</text></button></view>
         <block wx:if="{{overviewSummary}}">
           <view class="overview-stats">

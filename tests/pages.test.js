@@ -252,6 +252,25 @@ test('恢复默认顺序需要确认且仅移除排序配置，读取失败禁�
   assert.equal(failed.data.ready, false);
 });
 
+test('设置页说明离线记账和联网选图，清空工具记录不会删除本地账本', () => {
+  const removed = [];
+  const page = loadPage('pages/settings/index.js', {
+    getStorageInfoSync: () => ({ keys: ['few-tools:aa-local:v1:local-trip'], currentSize: 1, limitSize: 10240 }),
+    removeStorageSync: key => removed.push(key),
+    showModal(options) { options.success({ confirm: true }); options.complete(); },
+    showToast() {},
+  });
+  const ledger = page.data.networks.find(item => item.id === 'aa-ledger');
+  const image = page.data.networks.find(item => item.id === 'image-compressor');
+  assert.match(ledger.status, /离线/);
+  assert.match(ledger.detail, /云端模式.*本地模式/);
+  assert.match(image.status, /联网/);
+  page.refreshStorage();
+  page.onClear({ currentTarget: { dataset: { id: 'all' } } });
+  assert.deepEqual(removed, ['few-tools:big-two:v1', 'few-tools:tool-order:v1']);
+  assert.equal(page.data.otherCount, 1);
+});
+
 test('设置页清理需确认，取消不删除，确认只删目标记录', () => {
   let confirm = false;
   const removed = [];

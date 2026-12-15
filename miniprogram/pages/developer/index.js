@@ -25,7 +25,7 @@ Page(withTheme(wx, {
     if (this.data.busy || !this.data.userPreview) return;
     const preview = this.data.userPreview;
     wx.showModal({ title: '重置我的数据？',
-      content: `用户：${preview.nickname || '未填写昵称'}（${preview.userId.slice(0, 10)}）\n清空我的头像昵称、删除我创建的 ${preview.ownBooks.length} 本账本，并清空本机小程序缓存和工具记录。在别人账本中的绑定、记录和访问权限保持不变。此操作无法恢复。`,
+      content: `用户：${preview.nickname || '未填写昵称'}（${preview.userId.slice(0, 10)}）\n清空我的头像昵称、删除我创建的 ${preview.ownBooks.length} 本云端账本，并清空全部本地账本、本机缓存和其他工具记录。在别人账本中的绑定、记录和访问权限保持不变。此操作无法恢复。`,
       confirmText: '确认清除', confirmColor: '#b74e29',
       success: result => { if (result.confirm) this.resetUser(preview); } });
   },

@@ -14,18 +14,40 @@
     <button class="menu-row" data-section="storage" bindtap="onSection"><view><view>存储空间</view><view class="menu-sub">{{storageReady ? used + ' / ' + limit : '暂未获取用量'}}</view></view><text>{{section === 'storage' ? '−' : '＋'}}</text></button>
     <view class="section-body" wx:if="{{section === 'storage'}}">
       <block wx:if="{{storageReady}}"><view class="storage-numbers"><text>{{used}}</text><text class="menu-sub">可用上限 {{limit}}</text></view><view class="storage-track"><view class="storage-bar" style="width: {{percent}}%;"></view></view></block>
-      <view class="tool-note">这里管理保存在这台手机上的工具记录，不影响当前 AA 账本。各项大小为估算值。</view>
+      <view class="tool-note">这里只清理锄大地记分和工具排序，不影响本地或云端的 AA 账本。要删除账本，请在对应模式的账本列表中操作。各项大小为估算值。</view>
       <view class="storage-item" wx:for="{{records}}" wx:key="id"><view class="storage-top"><text>{{item.name}}</text><text class="menu-sub">{{item.present ? '约 ' + item.size : '暂无记录'}}</text></view><view class="tool-note">{{item.detail}}</view><view class="warning" wx:if="{{item.warning}}">记录较多，建议整理。</view><button class="text-action danger" disabled="{{!item.present || busy}}" data-id="{{item.id}}" bindtap="onClear">清空此项数据</button></view>
       <view class="tool-note" wx:if="{{otherCount}}">另有 {{otherCount}} 项数据，不在清理范围内。</view>
       <view class="tool-note">清空后无法恢复，请先保存重要记录。</view>
       <view class="storage-actions"><button class="button button-secondary" bindtap="onRefresh" disabled="{{busy}}">刷新用量</button><button class="button button-secondary danger" data-id="all" bindtap="onClear" disabled="{{busy || !storageReady}}">清空工具记录</button></view>
     </view>
     <button class="menu-row" data-section="network" bindtap="onSection"><view><view>联网说明</view><view class="menu-sub">各工具的网络和数据使用情况</view></view><text>{{section === 'network' ? '−' : '＋'}}</text></button>
-    <view class="section-body" wx:if="{{section === 'network'}}"><view class="section-intro">AA账本和个人资料需要联网，其他工具计算时无需联网。</view><view class="network-item" wx:for="{{networks}}" wx:key="id"><view class="storage-top"><text>{{item.name}}</text><text class="local-badge">{{item.status}}</text></view><view class="tool-note">{{item.detail}}</view></view><view class="group-title">哪些场景会联网？</view><view class="tool-note">打开或更新小程序、查询备案、提交反馈、使用微信分享时，也可能需要联网。AA账本会保存成员姓名及账目，其他工具不会上传你的输入内容。</view></view>
+    <view class="section-body" wx:if="{{section === 'network'}}">
+      <view class="section-intro">云端账本、个人资料和选图时的内容检查需要联网。切换到本地模式只影响 AA 账本。</view>
+      <view class="network-item" wx:for="{{networks}}" wx:key="id"><view class="storage-top"><text>{{item.name}}</text><text class="local-badge">{{item.status}}</text></view><view class="tool-note">{{item.detail}}</view></view>
+      <view class="group-title">还有哪些场景会联网？</view>
+      <view class="tool-note">打开或更新小程序、查询备案、提交反馈、使用微信分享时，也可能需要联网。</view>
+    </view>
     <button class="menu-row" data-section="privacy" bindtap="onSection"><view><view>权限与数据说明</view><view class="menu-sub">相册、剪贴板与记录保存</view></view><text>{{section === 'privacy' ? '−' : '＋'}}</text></button>
-    <view class="section-body" wx:if="{{section === 'privacy'}}"><view class="tool-note">相册：点击账本中的截图按钮，可将结算单保存到相册；只有主动选择头像时，才使用你选择的图片。<view class="paragraph-break"></view>剪贴板：仅点击复制时写入结果或查询信息，不读取剪贴板内容。<view class="paragraph-break"></view>AA账本：按当前微信账号保存，换手机也能查看。可建立多本账本，之前的记录继续保留。分享可查看费用明细；未确认身份的访客和受邀成员看到隐藏受邀姓名的版本。邀请加入时先主动选择头像、填写昵称，已有资料会直接进入；游客资料向记账人展示，可申请绑定或由记账人主动绑定。绑定后使用游客的头像和昵称展示对应成员，不读取手机号；可在账本中撤销分享，已被他人截图或复制的内容无法收回。<view class="paragraph-break"></view>手机记录：锄大地和工具排序仅保存在当前设备；清理数据或更换设备后可能丢失。在这里清理不会删除当前 AA 账本。<view class="paragraph-break"></view>其他输入：随机名单与待统计文本不保存为工具历史。<view class="paragraph-break"></view>本程序不申请定位、通讯录、麦克风权限。</view><button class="button button-secondary permission-button" open-type="openSetting">管理微信授权</button></view>
+    <view class="section-body" wx:if="{{section === 'privacy'}}">
+      <view class="group-title">图片和相册</view>
+      <view class="tool-note">你可以主动选择头像，或从相册和聊天中选图处理。保存结算单和处理后的图片时，需要相册写入权限。</view>
+      <view class="group-title">云端账本和个人资料</view>
+      <view class="tool-note">头像和昵称保存在云端，用于识别账本成员。通过邀请加入账本时，需先选择自己的成员身份并完成绑定才能查看账目。受邀成员只能查看隐藏受邀信息后的账目。删除账本后邀请失效，已被他人截图或复制的内容无法收回。</view>
+      <view class="group-title">本机记录</view>
+      <view class="tool-note">本地账本、锄大地记分和工具排序仅保存在当前设备。清理小程序数据或更换手机后，这些记录可能丢失。</view>
+      <view class="group-title">其他权限与输入</view>
+      <view class="tool-note">仅点击复制时写入剪贴板，不读取剪贴板内容。随机名单与待统计文本不保存为工具历史。本程序不申请定位、通讯录、麦克风权限。</view>
+      <button class="button button-secondary permission-button" open-type="openSetting">管理微信授权</button>
+    </view>
     <button class="menu-row" data-section="help" bindtap="onSection"><view><view>使用帮助</view><view class="menu-sub">记录保存与计算规则</view></view><text>{{section === 'help' ? '−' : '＋'}}</text></button>
-    <view class="section-body" wx:if="{{section === 'help'}}"><view class="group-title">怎样保留重要记录？</view><view class="tool-note">AA账本需要联网保存，换手机后用同一微信账号即可查看。保存失败时请重试。邀请入口展示当前账目，旧版结算分享保留分享时的账目；重新生成邀请后，旧链接可能失效。每次旅行可以新建一本，旧账本和分享都会保留。锄大地记录保存在当前手机，重要结果建议截图。</view><view class="group-title">计算结果采用什么规则？</view><view class="tool-note">AA账本按参与人数平分，精确到分，剩余几分钱按名单顺序分配。受邀成员的费用由同一笔支出的其他成员分摊。家庭 AA 先按人计算，再合并一家人的账目。日期计算包含周末和节假日。随机决定适合日常选择。</view></view>
+    <view class="section-body" wx:if="{{section === 'help'}}">
+      <view class="group-title">连不上云端，还能记账吗？</view>
+      <view class="tool-note">可以重试，也可以在 AA 账本列表切换到本地模式，打开或新建本地账本。如果记账中途断网，可将自己已打开的账本另存为本地副本，再保存当前修改。恢复联网后，可在列表切回云端。两种模式的账本分开保存，切换时不会自动上传或合并账目。</view>
+      <view class="group-title">怎样保留重要记录？</view>
+      <view class="tool-note">云端账本保存成功后，换手机也能用同一微信账号查看。本地账本和锄大地记录只保存在当前手机，建议将重要结果截图留存。</view>
+      <view class="group-title">计算结果采用什么规则？</view>
+      <view class="tool-note">AA 账本按参与人数平分，精确到分，剩余几分钱按名单顺序分配。受邀成员的费用由同一笔支出的其他成员分摊。分组 AA 先按人计算，再合并各组的账目。日期计算包含周末和节假日。随机决定适合日常选择。</view>
+    </view>
     <button wx:if="{{showDeveloper}}" class="menu-row" bindtap="onDeveloper"><view><view>开发者工具</view><view class="menu-sub">测试账本与邀请流程</view></view><text>›</text></button>
     <button class="menu-row" open-type="feedback"><view><view>意见反馈</view><view class="menu-sub">告诉我们你的问题或建议</view></view><text>›</text></button>
   </view>
